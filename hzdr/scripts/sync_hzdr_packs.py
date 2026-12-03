@@ -8,8 +8,8 @@ shot-aligner owns the format readers (``polina/img_csv.py``,
 ``polina/irr8.py``), the helpers its packs write through
 (``camera_metadata.py``, ``nxwrite.py``) and the packs' declarative manifests
 (``diagnostics/<pack>.json``). DAMNIT-web-hzdr vendors exactly those files,
-byte for byte, into ``api/src/damnit_api/metadata/hzdr_packs/vendor/`` (plan
-decision 1) and rewrites only the packs themselves, to h5py (decision 2).
+with Git's LF line endings into ``api/src/damnit_api/metadata/hzdr_packs/vendor/``
+(plan decision 1) and rewrites only the packs themselves, to h5py (decision 2).
 ``SOURCE.json`` there records the shot-aligner commit and every file's sha256.
 
 Check (default): fails when a vendored file differs from its hash in
@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import shutil
 import sys
 from pathlib import Path
 
@@ -83,6 +82,12 @@ def _files(repo: Path | None, recorded: dict | None = None) -> dict[str, str]:
     return files
 
 
+def _source_bytes(path: Path) -> bytes:
+    # All pack sources are Python or JSON stored as LF in Git. A Windows
+    # checkout can expand them to CRLF, while vendored hashes pin the LF bytes.
+    return path.read_bytes().replace(b"\r\n", b"\n")
+
+
 def check(repo: Path, dest: Path = DEST) -> list[str]:
     problems = []
     recorded = json.loads((dest / MANIFEST).read_text(encoding="utf-8"))
@@ -113,7 +118,7 @@ def check(repo: Path, dest: Path = DEST) -> list[str]:
         upstream, vendored = repo / source, dest / name
         if not upstream.is_file():
             problems.append(f"{name}: {source} no longer in shot-aligner")
-        elif vendored.is_file() and upstream.read_bytes() != vendored.read_bytes():
+        elif vendored.is_file() and _source_bytes(upstream) != vendored.read_bytes():
             problems.append(f"{name}: differs from shot-aligner's {source}")
     head = _git(repo, "log", "-1", "--format=%h", "--", *files_now.values())
     if not problems and head and head != recorded.get("commit"):
@@ -143,7 +148,7 @@ def apply(repo: Path, force: bool, dest: Path = DEST) -> None:
             stale.unlink()  # a mapping shot-aligner removed
     files = {}
     for name, source in wanted.items():
-        shutil.copyfile(repo / source, dest / name)
+        (dest / name).write_bytes(_source_bytes(repo / source))
         files[name] = {"from": source, "sha256": _sha256(dest / name)}
     record = {
         "commit": _git(repo, "log", "-1", "--format=%h", "--", *wanted.values()),

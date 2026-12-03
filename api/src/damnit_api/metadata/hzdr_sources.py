@@ -1,8 +1,10 @@
 """HZDR source metadata providers for file and MongoDB backed tests."""
 
+import os
 import threading
 import time
 from datetime import UTC, datetime, tzinfo
+from hashlib import blake2b
 from operator import itemgetter
 from pathlib import Path
 from typing import Any
@@ -615,19 +617,26 @@ def load_sources_file(path: Path | None) -> list[HZDRSource]:
         return []
 
     identity = _sources_file_identity(path)
-    if identity is not None:
+    cache_key = identity
+    raw = None
+    if identity is not None and os.name == "nt":
+        # Windows stat reports creation time as ctime, so a same-size in-place
+        # rewrite can keep the entire stat key. Hash the bytes we would parse.
+        raw = path.read_bytes()
+        cache_key = (*identity, blake2b(raw, digest_size=16).digest())
+    if cache_key is not None:
         with _SOURCES_CACHE_LOCK:
             cached = _sources_cache
-        if cached is not None and cached[0] == identity:
+        if cached is not None and cached[0] == cache_key:
             return list(cached[1])
 
-    payload = orjson.loads(path.read_bytes())
+    payload = orjson.loads(path.read_bytes() if raw is None else raw)
     records = payload["sources"] if isinstance(payload, dict) else payload
     sources = [HZDRSource.model_validate(record) for record in records]
     # Store only if the file did not change while it was being read.
-    if identity is not None and _sources_file_identity(path) == identity:
+    if cache_key is not None and _sources_file_identity(path) == identity:
         with _SOURCES_CACHE_LOCK:
-            _sources_cache = (identity, sources)
+            _sources_cache = (cache_key, sources)
     return list(sources)
 
 

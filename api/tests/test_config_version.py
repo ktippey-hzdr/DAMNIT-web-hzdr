@@ -1,6 +1,7 @@
 """GET /config/version: the package version and the commit at start-up."""
 
 import subprocess  # noqa: S404 -- git rev-parse, fixed arguments
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -18,9 +19,10 @@ def test_version_reports_the_running_package_and_commit():
     with _client() as client:
         payload = client.get("/config/version").json()
     assert payload["version"] == routers._package_version()
+    checkout_dir = Path(routers.__file__).resolve().parent
     head = subprocess.run(
         ["git", "rev-parse", "--short=12", "HEAD"],  # noqa: S607
-        cwd=routers.__file__.rsplit("/", 1)[0],
+        cwd=checkout_dir,
         capture_output=True,
         text=True,
         check=False,
@@ -28,7 +30,7 @@ def test_version_reports_the_running_package_and_commit():
     assert payload["commit"] == (head or None)
     frontend = subprocess.run(
         ["git", "log", "-1", "--format=%h", "--abbrev=12", "HEAD", "--", ":/frontend"],  # noqa: S607
-        cwd=routers.__file__.rsplit("/", 1)[0],
+        cwd=checkout_dir,
         capture_output=True,
         text=True,
         check=False,
