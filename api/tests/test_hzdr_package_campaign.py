@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -110,10 +111,19 @@ def test_checksums_and_the_tar_unpack_into_a_working_package(master, tmp_path):
     with tarfile.open(tar) as archive:
         archive.extractall(unpacked, filter="data")
     copy = unpacked / VANLIFE
-    assert subprocess.run(
-        ["sha256sum", "-c", "--quiet", "SHA256SUMS"],  # noqa: S607
-        cwd=copy, check=False,
-    ).returncode == 0  # fmt: skip
+    # Every line is "<sha256>  <relative path>" and matches the unpacked file,
+    # checked here so it runs on Windows too, where there is no sha256sum
+    # (the snapshot gate's DAMNIT suite failed on that, 2026-12-03).
+    for line in (copy / "SHA256SUMS").read_text().splitlines():
+        digest, name = line.split("  ", 1)
+        assert hashlib.sha256((copy / name).read_bytes()).hexdigest() == digest, name
+    # On Linux, where packages are made and checked, the file is also in the
+    # format coreutils reads (Git for Windows' sha256sum is not that tool).
+    if os.name != "nt" and shutil.which("sha256sum"):
+        assert subprocess.run(
+            ["sha256sum", "-c", "--quiet", "SHA256SUMS"],  # noqa: S607
+            cwd=copy, check=False,
+        ).returncode == 0  # fmt: skip
     with h5py.File(copy / master.name, "r") as handle:
         # The root link lands on the container's /entry.
         container = handle["20251203_000002"]
