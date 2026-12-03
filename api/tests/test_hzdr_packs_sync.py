@@ -82,19 +82,22 @@ def test_a_changed_source_and_a_changed_copy_are_both_drift(tmp_path):
     assert "img_csv.py: does not match its hash in SOURCE.json" in problems
 
 
-def test_apply_copies_and_repins(tmp_path):
+@pytest.mark.parametrize("eol", [b"\n", b"\r\n"])
+def test_apply_copies_and_repins(tmp_path, eol):
     repo = _fake_shot_aligner(tmp_path / "repo")
-    with (repo / sync.FILES["nxwrite.py"]).open("a", encoding="utf-8") as stream:
-        stream.write("# newer\n")
+    upstream = repo / sync.FILES["nxwrite.py"]
+    original = upstream.read_bytes()
+    upstream.write_bytes(original.replace(b"\n", eol))
+    assert sync.check(repo) == []
+    updated = original + b"# newer\n"
+    upstream.write_bytes(updated.replace(b"\n", eol))
     dest = tmp_path / "vendor"
     shutil.copytree(sync.DEST, dest)
     sync.apply(repo, force=True, dest=dest)
     assert sync.check(repo, dest) == []
     record = json.loads((dest / "SOURCE.json").read_text(encoding="utf-8"))
-    assert (
-        record["files"]["nxwrite.py"]["sha256"]
-        == hashlib.sha256((repo / sync.FILES["nxwrite.py"]).read_bytes()).hexdigest()
-    )
+    expected_hash = hashlib.sha256(updated).hexdigest()
+    assert record["files"]["nxwrite.py"]["sha256"] == expected_hash
 
 
 def test_a_mapping_added_upstream_is_drift_and_apply_brings_it(tmp_path):

@@ -109,7 +109,7 @@ python api/scripts/regen_hzdr_event_fixtures.py    # regenerate the canonical hz
     `write(pack_id, group, acquisition, read_path) -> problems`, for
     `camera_png_csv`, `spectrometer_irr8` and `sequence_frames`
     (`metadata.instrument.format`). shot-aligner's readers, helpers and pack
-    manifests are **vendored byte for byte** under `hzdr_packs/vendor/`
+    manifests are **vendored with Git's LF line endings** under `hzdr_packs/vendor/`
     (pinned in its `SOURCE.json`; ruff/pyright/pre-commit skip it; fix them in
     shot-aligner, re-vendor with `hzdr/scripts/sync-hzdr-packs.{sh,ps1} --apply`,
     checked by `test-all.ps1`); the packs themselves are **rewritten to h5py**.

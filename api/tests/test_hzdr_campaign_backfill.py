@@ -113,7 +113,7 @@ def test_apply_runs_the_steps_in_order(index_dir, tmp_path):
     assert f"{VANLIFE}=2025_12_03" in rebuild
     assert str(index_dir) in rebuild
     master = calls[2][0][-1]
-    assert master.endswith(f"{VANLIFE}/{VANLIFE}.nxs")
+    assert Path(master).parts[-2:] == (VANLIFE, f"{VANLIFE}.nxs")
 
 
 @pytest.mark.parametrize(

@@ -8,7 +8,7 @@
     the helpers its packs write through (camera_metadata.py, nxwrite.py) and
     the packs' manifests (diagnostics/<pack>.json), and pins NDS's instrument
     catalogue (config/instrument-catalogue/). DAMNIT-web-hzdr vendors
-    them byte for byte into api/src/damnit_api/metadata/hzdr_packs/vendor/,
+    them with Git's LF line endings into api/src/damnit_api/metadata/hzdr_packs/vendor/,
     with SOURCE.json recording the shot-aligner commit and every file's sha256.
     The packs themselves are rewritten to h5py, not vendored.
 
