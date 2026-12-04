@@ -1,13 +1,13 @@
 {
-  "capturedAtUtc": "2026-11-24T09:03:28.310751+00:00",
+  "capturedAtUtc": "2026-12-03T10:50:20.115870+00:00",
   "files": {
-    "context-assist.png": "b0b3d2f9c4f56400c2a930c6b64786fab53092f7a1f065c037b2440bbbc5a95f",
-    "context-builder.png": "affd93cebbeb10643344dafb9b0bcacbacd891170b82cdeeab825f3a7e1f5e7a",
-    "docs.png": "e2d766a16346d9375d440ccd75fddbb739a37aaec245d855b6590479b981fc94",
-    "flow-monitor.png": "11f7b2c5fb2439fe22cb8b88eb56a518eaca211386e6c55c677918c82266381e",
-    "home.png": "dbccb99fb94e1f81ee852017ea948a424c460dcf8c1f3d00f843c38f99ad2c08",
-    "link-shot-records.png": "df6cffa6c501fa351b6c989d7da695a4727e185e7c4dfb2d5c843bbf39add5e5",
-    "shot-table.png": "3164257cfd615b639e75c208579fa008ed448076194fabd84e875027fa44e679"
+    "context-assist.png": "9fa15e1cbea19689ee66621a7aff6be5d8b85a566e3da4a433122ac97716cd38",
+    "context-builder.png": "b75130f9c99766895b9e01c377dd22b61c4703a57fa60f6994e1c99b781184d6",
+    "docs.png": "dee399373e7c221780340d444f69f8f692351f361bfab75b84ab3c5dea8e54b6",
+    "flow-monitor.png": "d41fe7b13003cd351ec5b4851f94becfd4aa169b37714f0888d7bb8fa4a7e5dd",
+    "home.png": "3be75307ee6caa2453e77392edf5acf49c7ad89bb2d68c7458cae6e7bfc1ecca",
+    "link-shot-records.png": "d830a1b468e46c82676f381ef21e95b619a76a1d8757f4794a57203799c59e59",
+    "shot-table.png": "88f432f25d0eec3edbf1c881fafd1f32047f24a2cccd4e9097544533b55b01ee"
   },
   "schemaVersion": 1
 }
