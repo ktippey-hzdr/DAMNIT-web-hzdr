@@ -1,5 +1,5 @@
 {
-  "commit": "ac4690b",
+  "commit": "4317dc4",
   "files": {
     "camera_metadata.py": {
       "from": "shot_aligner/scripts/shotalign/camera_metadata.py",

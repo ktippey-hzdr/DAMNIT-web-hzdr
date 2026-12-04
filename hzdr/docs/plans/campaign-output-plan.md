@@ -25,7 +25,7 @@ the `Z:` share refuse, and its campaign part changes when a shot is moved.
 ## Where it stands (2026-10-05)
 
 Merged into `main` on 2026-10-05 (12837e0, from `feat/hzdr-nexus-output`),
-re-vendored against shot-aligner's `main` (509b761). **Not deployed**; the
+re-vendored against shot-aligner's `main` (2f1063f). **Not deployed**; the
 containers (`DW_API_HZDR_BUILDER__CONTAINERS_ENABLED`) and the validation gate
 (`DW_API_HZDR_BUILDER__VALIDATION_PYTHON`) are off until configured.
 

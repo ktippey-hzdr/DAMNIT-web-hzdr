@@ -897,7 +897,7 @@ it"); plan and checklist in `hzdr/docs/plans/plan-review-automation.md`.
 ### Shot containers
 - **Nomarski-style frames are one shot's frame each** (shot-aligner ruling X5,
   2026-11-01). The vendored `sequence_frames` pack manifest is re-synced to
-  shot-aligner `ac4690b`, which adds the `prefixed_set_camera_and_ordinal`
+  shot-aligner `4317dc4`, which adds the `prefixed_set_camera_and_ordinal`
   name pattern: a description, a set, one or more camera tags and an ordinal
   (`Nomarski_water_jet_515nm_set1_C1_C1_00001.tif`) is now its own
   acquisition with label `set1` and ordinal 1, as `set10_00001.tif` already

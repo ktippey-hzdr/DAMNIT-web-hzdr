@@ -1,5 +1,5 @@
 {
- "$comment": "Trimmed from shot-aligner's committed shot_aligner/index/2025_12_03.index.json (tippey27/shot-aligner, commit 45e4bab): set1 events 1-3, three instruments, their links and Shotsheet rows, two auxiliary files. Test fixture for plan-aligner-bridge.",
+ "$comment": "Trimmed from shot-aligner's committed shot_aligner/index/2025_12_03.index.json (tippey27/shot-aligner, commit 4ccad92): set1 events 1-3, three instruments, their links and Shotsheet rows, two auxiliary files. Test fixture for plan-aligner-bridge.",
  "indexVersion": 2,
  "campaign": "Vanlife 2025_12",
  "date": "2025_12_03",
