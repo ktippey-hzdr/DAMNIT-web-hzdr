@@ -7,15 +7,18 @@ live status and process docs, and **guides/** the how-to material.
 
 ## Current status
 
-Data model, offline integration path, local acceptance test, operator review UI,
+Data model, offline integration path, local acceptance test, review UI,
 and the read-only operational views are implemented and committed. Deployment
 state is not kept here: the HZDR combo repository's `integration-status.json` is
-the single record. As of 2026-10-03 it lists the API and frontend running at
+the single record, and its entries are maintainer attestations from the host,
+not test results. As read on 2026-12-10 it lists the API and frontend running at
 [https://fwkt-damnit.fz-rossendorf.de/](https://fwkt-damnit.fz-rossendorf.de/)
-with the Kafka spool consumer and builder auto-trigger enabled (I2), and SciCat
-registration running (I12). Still open there: the deployment-broker
-restart/replay pass (I5), SciCat replay suppression (I7), and the shotcounter
-branch merge (I3). See the [roadmap](status/integration-roadmap.md) and short
+with the Kafka spool consumer and builder auto-trigger enabled (I2), SciCat
+registration running (I12), and SciCat replay suppression proven on the
+deployed server (I7, 2026-11-14). Still open there: the deployment-broker
+restart/replay pass (I5), which so far has only offline test evidence. The
+shotcounter branch merge (I3) was superseded by the shot authority. See the
+[roadmap](status/integration-roadmap.md) and short
 [handoff](status/handoff.md) for the work behind them.
 
 ## Start here
@@ -76,7 +79,7 @@ Shipped features, kept for the design rationale and history.
 | --- | --- |
 | [Auto builder-trigger](plans/done/auto-builder-trigger-plan.md) | Debounced rebuild of the canonical NeXus + catalog after new spool events (✅ done) |
 | [SciCat registration](plans/done/scicat-registration-plan.md) | Register the campaign NeXus file as a citable SciCat dataset (✅ done) |
-| [UI optimization](plans/done/ui-optimization-plan.md) | Operator-UI space/usability critique and the WP1–WP4 plan (✅ merged, PR #2) |
+| [UI optimization](plans/done/ui-optimization-plan.md) | UI space/usability critique and the WP1–WP4 plan (✅ merged, PR #2) |
 
 ## Status & process
 
@@ -94,6 +97,6 @@ Shipped features, kept for the design rationale and history.
 | Document | Purpose |
 | --- | --- |
 | [Local development](guides/local-development.md) | Minimal build, test, and launch commands |
-| [User guide](guides/user-guide.md) | Short operator path through the live campaign pages |
+| [User guide](guides/user-guide.md) | Short path through the live campaign pages for scientists |
 
 Package-specific reference remains in `api/docs` and `frontend/README.md`.
