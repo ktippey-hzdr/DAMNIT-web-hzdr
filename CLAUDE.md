@@ -11,6 +11,13 @@ How the repos fit together: [hzdr/docs/system-overview.md](hzdr/docs/system-over
 data model, campaign resolution and matching rules:
 [hzdr/docs/architecture.md](hzdr/docs/architecture.md).
 
+Pilot path: the shot authority on fwkt-webapps issues `shot_number` and
+publishes Kafka `draco.trigger`; DAQ File Watchdogs publish
+`planet.watchdog.events`; DAMNIT spools both, reconciles, builds NeXus and
+registers it in SciCat. Only the authority's number is "the shot number";
+LabFrog, Shotsheet and device numbers are counts. ASAPO (`consumer/asapo.py`)
+is optional and outside the Kafka pilot.
+
 `AGENTS.md` points here; this file is authoritative.
 
 ## Layout
@@ -61,16 +68,16 @@ cd api && uv run pytest tests/test_hzdr_spool.py::test_name   # single test
 
 **Build the end products / utilities:**
 ```
-python api/scripts/hzdr-hdf5-builder.py --experiment-id <id> --campaign-timezone Europe/Berlin \
+uv run python api/scripts/hzdr-hdf5-builder.py --experiment-id <id> --campaign-timezone Europe/Berlin \
     --labfrog-sqlite <c>.sqlite --trigger-jsonl <triggers>.jsonl --output-nexus <c>.nxs
-python api/scripts/hzdr-container-worker.py --master <c>.nxs   # shot containers into <c's folder>/shots/ (or --output-root)
-python api/scripts/hzdr-compare-containers.py --damnit <campaign folder> --aligner <shot-aligner build>   # diff against shot-aligner's containers
-python api/scripts/hzdr-package-campaign.py --master <c>.nxs [--checksums] [--tar <c>.tar]   # PACKAGE.json + README + NDS verdict beside the master; copies nothing
-python api/scripts/hzdr-campaign-backfill.py [--apply]   # a campaign from shot-aligner's indexes: report, then index/rebuild/containers/compare
-python api/scripts/hzdr-evaluate-time-rule.py <shot-aligner>/shot_aligner/index/<date>.index.json --truth matched   # score the one-to-one time rule on a real shot day
-python api/scripts/hzdr-local-acceptance.py        # emulator events through Confirm Matches, no broker
-python api/scripts/hzdr-local-acceptance.py --real-topology   # the deployed flow rehearsed: unassigned triggers, export, schedule, multi-campaign build, a ruling
-python api/scripts/regen_hzdr_event_fixtures.py    # regenerate the canonical hzdr-event-v1 schema + sample fixtures
+uv run python api/scripts/hzdr-container-worker.py --master <c>.nxs   # shot containers into <c's folder>/shots/ (or --output-root)
+uv run python api/scripts/hzdr-compare-containers.py --damnit <campaign folder> --aligner <shot-aligner build>   # diff against shot-aligner's containers
+uv run python api/scripts/hzdr-package-campaign.py --master <c>.nxs [--checksums] [--tar <c>.tar]   # PACKAGE.json + README + NDS verdict beside the master; copies nothing
+uv run python api/scripts/hzdr-campaign-backfill.py [--apply]   # a campaign from shot-aligner's indexes: report, then index/rebuild/containers/compare
+uv run python api/scripts/hzdr-evaluate-time-rule.py <shot-aligner>/shot_aligner/index/<date>.index.json --truth matched   # score the one-to-one time rule on a real shot day
+uv run python api/scripts/hzdr-local-acceptance.py        # emulator events through Confirm Matches, no broker
+uv run python api/scripts/hzdr-local-acceptance.py --real-topology   # the deployed flow rehearsed: unassigned triggers, export, schedule, multi-campaign build, a ruling
+uv run python api/scripts/regen_hzdr_event_fixtures.py    # regenerate the canonical hzdr-event-v1 schema + sample fixtures
 ```
 
 **Lint:** `cd api && uv run ruff check .` (Python); `pnpm run lint` / eslint (frontend); `pre-commit` is configured.
@@ -128,7 +135,9 @@ python api/scripts/regen_hzdr_event_fixtures.py    # regenerate the canonical hz
   legacy name maps to; `meta#shot_container` is the shot's container link name.
 - `graphql/`, `runs/`, `_db/`, `auth/`, `shared/`, `_mymdc/` — upstream
   machinery. `shared/models.py` holds the shared field constraints,
-  `shared/const.py` `DamnitType`.
+  `shared/const.py` `DamnitType`. Outside local mode, upstream's
+  `auth/permissions.py` `IsProposalMember` needs MyMdC membership; a user
+  with no MyMdC client is a member of nothing.
 - `metadata/models.py` `ProposalMeta`: **no Alembic migrations** — tables come
   from `SQLModel.metadata.create_all`; a new column needs the bootstrap script
   or a recreated DB in local dev.
@@ -156,11 +165,14 @@ Pydantic settings via `DW_API_*` env vars, `__` as nested delimiter. The
 deployment template is `api/.env.production.example`; the settings classes
 (`shared/hzdr_settings.py`) document every field. Non-obvious rules:
 - The builder auto-trigger is one global block, `DW_API_HZDR_BUILDER__*`, not
-  per-consumer flags. `OUTPUT_NEXUS` is required when `ENABLED=true`; event and
-  trigger inputs are derived from the running consumers' spool paths.
-  Multi-campaign mode uses `OUTPUT_ROOT` (+ `CURATED_ROOT`, `CAMPAIGNS`)
-  instead, building into `<root>/<campaign>/<campaign>.nxs` with one shared
-  catalog. Campaign resolution keys on the authority's numbers only.
+  per-consumer flags. `ENABLED=true` needs `OUTPUT_NEXUS` or, in
+  multi-campaign mode, `OUTPUT_ROOT` (+ `CURATED_ROOT`, `CAMPAIGNS`), which
+  builds `<root>/<campaign>/<campaign>.nxs` with one shared catalog. Event and
+  trigger inputs are derived from the running consumers' spool paths;
+  `unassigned` events go to a shared `<spool>/_unassigned/` file every build
+  reads. `CAMPAIGN_SCHEDULE` routes them by time; the export-record step keys
+  on the authority's numbers only and never on typed LabFrog numbers
+  (architecture.md §Campaign Resolution).
 - `TIME_MATCH_AUTOASSIGN` (default `false`): time-based ranks only propose
   review candidates. `TIME_MATCH_ONE_TO_ONE` (default `false`): **keep it off
   for watchdog files**; raw instrument clocks run up to two minutes off and it
@@ -272,9 +284,15 @@ rebuilding by hand, a build stuck in a CIFS write). Things to know:
 - Add characterization tests before risky refactors; make small patches. Fix
   React hook-dependency warnings properly rather than suppressing them.
 - Git hosting: GitHub only (`ktippey-hzdr/DAMNIT-web-hzdr`; `upstream` =
-  European-XFEL). Open PRs against the fork's `main` (`gh pr create -R
-  ktippey-hzdr/DAMNIT-web-hzdr`) and merge with merge commits, so SHAs pinned
-  in NDS and the combo stay reachable.
+  European-XFEL). Work on a branch, never push to `main`. Open PRs against the
+  fork's `main` and **always pass `-R ktippey-hzdr/DAMNIT-web-hzdr`** to `gh`
+  (without it a PR can land on upstream); merge with merge commits
+  (`gh pr merge --merge`), so SHAs pinned in NDS and the combo stay reachable.
+- HZDR keeps this fork: no upstream catch-up merges unless asked.
+- Python through `uv` only (`uv sync --locked`, committed `uv.lock`); no
+  global or `pip` installs.
+- Collaborators' private details (names, unpublished results) stay out of this
+  repo; describe their work generically.
 
 ## Decision ladder
 1. Does this need to exist?
@@ -287,7 +305,7 @@ rebuilding by hand, a build stuck in a CIFS write). Things to know:
 ## Validation
 - `cd api && uv run ruff check .` and `cd api && uv run pytest -k hzdr` for API/integration changes.
 - `pwsh hzdr/scripts/test-all.ps1` before a cross-repo change (it runs the sibling conformance suites).
-- `python api/scripts/hzdr-local-acceptance.py` for an end-to-end check without a broker or sibling repos.
+- `uv run python api/scripts/hzdr-local-acceptance.py` for an end-to-end check without a broker or sibling repos.
 - NeXus output: `<nds>/.venv/bin/python api/scripts/hzdr-nexus-validate.py --master <c>.nxs` (or `HZDR_NDS_PYTHON=<that python> uv run pytest tests/test_hzdr_nexus_validate.py`); exit 1 on a master or container error.
 - Frontend: `pnpm run dev:app` and verify in the browser; `pnpm run lint`.
 
