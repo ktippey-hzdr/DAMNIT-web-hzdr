@@ -54,7 +54,7 @@ an httpx query parameter, which handles the encoding itself — the title is not
 pre-encoded there to avoid double-encoding.
 
 A `metadata.wiki_page_url` field on the source overrides the derived URL if the
-operator has set a more specific link (e.g. a section anchor or a different wiki).
+scientist has set a more specific link (e.g. a section anchor or a different wiki).
 The override is used verbatim — no namespace or encoding is applied to it. Pair it
 with `metadata.wiki_page_title` when the API probe should use a full saved title
 that differs from the derived `experiment_id` title.
@@ -85,7 +85,7 @@ header) or `DW_API_HZDR_WIKI__AUTHORIZATION_HEADER` (for a proxy/bot token schem
 in the API `.env` or instance config. These values are secrets and are only sent
 as outbound headers to `{base_url}/api.php`; they are not returned by the API.
 
-**Pilot prerequisite:** for the `Pilot_Verification_07.2026` campaign an operator
+**Pilot prerequisite:** for the `Pilot_Verification_07.2026` campaign someone
 must create the `FWKT:Pilot_Verification_07.2026` page on the FWK wiki *before*
 the pilot, or the derived link will 404 (and `fetch=true` will report
 `exists: false`).
@@ -149,14 +149,14 @@ instead of parsed page text. Optional, post-pilot.
 
 **Fetching section content:** The MediaWiki API supports `prop=extracts&exintro=true`
 to fetch the introductory section of a page as HTML or plain text. Useful for
-displaying a campaign abstract in the DAMNIT UI without the operator having to
+displaying a campaign abstract in the DAMNIT UI without the scientists having to
 re-enter it.
 
 **Writing back run metadata:** MediaWiki supports authenticated edits via the
 Action API (`action=edit`). A future extension could let DAMNIT append a
 structured summary table (shot count, matched fraction, data volume) to the wiki
 page at the end of a campaign build. Requires a bot account and is deliberately
-not implemented here — the wiki is the operator's record, not DAMNIT's output.
+not implemented here — the wiki is the scientists' record, not DAMNIT's output.
 
 **Per-shot wiki links:** If the wiki has a sub-page per shot or per day
 (`FWKT:Solenoid_Beamline_Tests_01.2025/Day_1/Shot_042`), the shot detail endpoint
@@ -173,8 +173,8 @@ could derive those links from the shot key. Not implemented; pattern would be
 | `DW_API_HZDR_WIKI__BASE_URL` configuration | ✅ implemented and committed |
 | `DW_API_HZDR_WIKI__NAMESPACE` / `metadata.wiki_page_title` + query-form, percent-encoded URLs | ✅ implemented and committed |
 | Tests for wiki link, optional API fetch, and configured auth headers | ✅ implemented and committed |
-| Operator: create `FWKT:Pilot_Verification_07.2026` page before the pilot | ⬜ operator action (see fwkt-webapps hzdr/docs/operations/outstanding-work.md) |
+| Create `FWKT:Pilot_Verification_07.2026` page before the pilot | ⬜ manual action (see fwkt-webapps docs/operations/outstanding-work.md) |
 | `action=cargoquery` structured reads (beamtime fields, IonenTargetOrigin) | ⬜ optional, post-pilot |
 | `prop=extracts` campaign abstract in UI | ⬜ optional |
-| Authenticated write-back of run summary | ⬜ not planned (wiki is operator's record) |
+| Authenticated write-back of run summary | ⬜ not planned (wiki is the scientists' record) |
 | Per-shot / per-day wiki sub-page links | ⬜ optional |

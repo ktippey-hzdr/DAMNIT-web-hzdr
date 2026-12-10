@@ -60,11 +60,11 @@ When the API is running:
 - FastAPI reference: `http://localhost:8000/docs`
 - GraphiQL: `http://localhost:8000/graphql`
 
-Serve the MkDocs documentation:
+Serve the Zensical documentation:
 
 ```powershell
 cd api
-uv run mkdocs serve
+uv run --group docs zensical serve
 ```
 
 ## Container

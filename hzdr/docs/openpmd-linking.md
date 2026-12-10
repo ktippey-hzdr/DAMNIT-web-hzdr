@@ -39,7 +39,7 @@ normalize object → `[object]` (mirroring the string→object widening rule of
 | `code_version` | str \| null | no | Code version/tag the series was produced with. |
 | `checksum` | str \| null | no | Content checksum of the series manifest, prefixed with the algorithm (`"sha256:…"`), for detecting a re-run under the same path. |
 | `scicat_pid` | str \| null | no | SciCat PID of the registered simulation dataset, when it has one — the same citable-reference convention as `payload_ref.scicat_pid`. |
-| `notes` | str \| null | no | Free operator text ("run with 2× density scan"). |
+| `notes` | str \| null | no | Free text ("run with 2× density scan"). |
 
 Rules:
 

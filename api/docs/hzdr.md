@@ -4,10 +4,13 @@ DAMNIT-web HZDR mode is source-first rather than proposal-first. The working
 unit is a source with shot metadata, staged event packages, context columns,
 trend previews, and combined HDF5 output.
 
-The live visualization is intended for both development and production. Local
-development uses emulated LaserData and Watchdog buttons to create traffic; a
-production deployment should feed the same view from real ASAPO/Kafka/MongoDB
-state and the operational HDF5 builder.
+Local development uses emulated LaserData and Watchdog buttons to create
+traffic, and this page describes that emulator path. The deployed pilot is
+fed differently: the Kafka spool consumers stage real `draco.trigger` and
+DAQ File Watchdog events, and the builder auto-trigger rebuilds each
+campaign's NeXus file from them and the LabFrog export (see
+`hzdr/docs/system-overview.md`). The flow monitor's **Live** mode shows that
+traffic.
 
 Start with the quick path, then expand the sections relevant to the workflow
 you are validating.
@@ -71,10 +74,10 @@ effect of polling). Typical steps:
 5. DAMNIT reads/previews datasets and uses them for context inputs in the UI.
 
 In the local emulator, the **Build HDF5** button in the flow monitor triggers
-the build/finalize request. In production the builder should be invoked by an
-operational mechanism (run-close hook, scheduled job, or consumed builder
-message). The contract remains: builder consumes staged packages and writes a
-combined HDF5 that DAMNIT can later read.
+the build/finalize request. In the deployment, the builder auto-trigger runs
+the builder after new spool events or a changed LabFrog export, and the
+builder writes one NeXus file per campaign. The contract is the same: the
+builder consumes staged packages and writes a file that DAMNIT then reads.
 
 <details>
 <summary>Launcher config</summary>
@@ -152,10 +155,9 @@ production.
 Use it when you want to verify that shot numbers increment, package arrows move,
 and DAMNIT can see the staged source data.
 
-In production, the same visualization should be driven by real incoming
-LaserData/ASAPO events, Watchdog/Kafka enrichment, MongoDB shotsheet metadata,
-and builder status instead of button-triggered emulator writes. The UI should
-remain the operator-facing picture of what is arriving and what DAMNIT can see.
+In the deployment, the flow monitor's **Live** mode reads Kafka offset counts
+and spool line counts instead of button-triggered emulator writes, so
+scientists see what is arriving and what DAMNIT can see.
 
 </details>
 
@@ -223,18 +225,17 @@ Local trigger:
 Flow monitor -> Build HDF5
 ```
 
-Production trigger:
+Deployed trigger:
 
 ```text
-run close / shot-set complete / scheduled builder / broker message
-    -> HDF5 builder
-    -> combined experiment HDF5
+new spool events / changed LabFrog export
+    -> builder auto-trigger (debounced, one global trigger)
+    -> campaign NeXus file + hzdr_sources.json
     -> DAMNIT reads hdf5_path and previews datasets
 ```
 
-This repo does not prescribe which production trigger HZDR must use. It keeps
-the contract explicit so the emulator can be replaced by a real builder service
-without changing the DAMNIT table/context behavior.
+The emulator and the deployed builder share this contract, so the DAMNIT
+table and context behaviour is the same in both.
 
 Inspect the generated tree from Python (use `uv run` for local/dev scripts):
 
