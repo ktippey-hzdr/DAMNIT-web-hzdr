@@ -4,7 +4,7 @@ This short path is also available in the app under **Docs**.
 
 1. Open **Workspace** (`/home`) and choose the campaign under **Sources**. Each
    campaign opens its source page (`/source/{source_key}`). If you do not see a
-   campaign, ask the operator whether its catalog has been built; a missing
+   campaign, ask the DAMNIT maintainer whether its catalog has been built; a missing
    campaign is not proof that its events were lost.
 2. Use the **shot table** to filter and sort shots. Select a shot for its
    matched events, target and data previews. The target name opens its wiki

@@ -39,7 +39,7 @@ timezone:         Europe/Berlin
 ```
 
 For a shot that comes from LabFrog, the number in the canonical shot key is
-the LabFrog row's own `shot_number`, which an operator may type and which can
+the LabFrog row's own `shot_number`, which a scientist may type and which can
 start again every day (radbio types 1-70 daily). The key
 (`hzdr_nexus.make_shot_key`) therefore carries the local date:
 
@@ -230,8 +230,8 @@ the NeXus bridge and `hzdr_sources.json` catalog.
 substitutes either, like Kafka offsets and nicknames: `Channel_counter`
 restarts with the device server, `10Hz_counter` is upstream timing that wraps a
 few times a year, and `ShotNumber` exists only on the parked branch.
-`Draco01` to `Draco16` are stable channel IDs. Nicknames remain free operator
-display text.
+`Draco01` to `Draco16` are stable channel IDs. Nicknames remain free display
+text.
 
 A null `shot_number` means the event carries no shot number - that is
 expected, not an error, for example a file event the watchdog did not
@@ -398,7 +398,7 @@ is trigger-only.
 
 **The shot authority's number** (bridge profile v6, 2026-11-09). For a
 LabFrog-backed shot, `/entry/shots/shot_number` is LabFrog's own number, which
-an operator may have typed. `/entry/shots/authority_shot_number` holds the
+a scientist may have typed. `/entry/shots/authority_shot_number` holds the
 shot authority's number beside it: the export's `authority_shot_number` for a
 LabFrog row, and the `shot_number` its events carried for a trigger-only shot
 or one built from events, since only the authority issues that. `-1`
@@ -408,7 +408,7 @@ claimed several shots (schema 14 keeps those in labfrog-sqlite-tools'
 column, never on `shot_number`. A LabFrog NeXus source written by
 labfrog-sqlite-tools 0.2.5 uses the same `-1`, which the reader skips.
 
-**LabFrog history** (bridge profile v7, 2026-11-15). An operator who corrects
+**LabFrog history** (bridge profile v7, 2026-11-15). A scientist who corrects
 a record makes a new version in LabFrog; the old one is archived and the
 export carries both. Only the current version is a shot. A superseded one is a
 row of `/entry/labfrog_history` (`NXcollection`, indexed by `history_index`):
@@ -476,7 +476,7 @@ truth.
 
 ## Read-Only Operational Views
 
-Three derived, read-only API surfaces back the operator UI. None of them write,
+Three derived, read-only API surfaces back the review UI. None of them write,
 open Mongo, or join a broker consumer group; each degrades to an empty/`available=false`
 result rather than failing, so they are safe to poll while the real consumers are
 disabled.
@@ -545,9 +545,9 @@ views, and any full-rewrite of a JSON/catalog file.
 `SIGKILL`, power loss after OS flush) leaves the previous output untouched.
 It does not protect against silent bit-rot of a file that was written correctly.
 
-**Operator-decision sidecar** (`.review.jsonl`): unlike the NeXus file and
+**Review-decision sidecar** (`.review.jsonl`): unlike the NeXus file and
 JSON catalog, this file is not rebuildable from upstream sources — it is the
-durable record of every operator confirm/dismiss action. `append_review_decision`
+durable record of every reviewer's confirm/dismiss action. `append_review_decision`
 copies the sidecar to a sibling `.review.jsonl.bak` after every successful
 fsync, giving a rolling backup that is at most one decision behind the live
 file. To recover a lost sidecar, rename the `.bak` file back in place before

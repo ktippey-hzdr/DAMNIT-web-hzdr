@@ -39,7 +39,7 @@ envelope by the reconciler.
 | --- | --- | --- |
 | `schema_version` | `"hzdr-event-v1"` | Drift detection: a schema bump fails CI in every producer until copies re-sync. Pattern-validated so a typo is rejected at parse time. |
 | `event_id` | str (required) | Stable, deterministic, producer-assigned. Enables idempotent replay: if the same event arrives twice with the same `event_id`, the consumer deduplicates and acks without writing twice. Must not be a random UUID that changes on retry. |
-| `experiment_id` | str | Canonical campaign identifier, derived from the operator's MediaWiki campaign page choice in LabFrog. Cross-repo join key. Format: `Title_Words_MM.YYYY` (underscores = MediaWiki page title convention). |
+| `experiment_id` | str | Canonical campaign identifier, derived from the MediaWiki campaign page a scientist chose in LabFrog. Cross-repo join key. Format: `Title_Words_MM.YYYY` (underscores = MediaWiki page title convention). |
 | `shot_id` | str | Shot identifier, combined with `experiment_id` for the join key. A string, not a number: `shot-%06d` of `shot_number` (the shot authority issues it on each `draco.trigger`; a producer that received the authority's number derives it the same way), or `unassigned-<event_id>` for an event with no shot number. |
 | `shot_number` | `int \| None` | The shot number, issued only by the shot authority (`planet-watchdog-shot-authority`, since 2026-10-02; see `planet-watchdog/docs/SHOT_AUTHORITY.md`): never decreasing except by a deliberate manual rebase, surviving restarts. Null when the event carries no shot number (e.g. a file event not attributed to a shot; a number found in its payload stays in `metadata`). A whole number: strict JSON integer `>= 0` (since 2026-09-30; lax parsing had made `true` shot 1 and `42.0` shot 42, so booleans, floats and strings are refused). Explicitly nullable because blocking a producer on an unavailable authoritative number is worse than recording null and letting the reconciler sort it out. See §Shot Number Authority in `integration-roadmap.md`. |
 | `source` | str | Human-readable producer name (`"DAQ-File-Watchdog"`, `"DRACO-Trigger"`, `"LaserData"`). Used in the UI and for grouping. |
@@ -78,8 +78,8 @@ yet (e.g. a locally generated flow-monitor emulator event).
 
 ## 4. `experiment_id` and its MediaWiki origin
 
-The `experiment_id` field is sourced from the operator's **MediaWiki campaign page
-choice** inside LabFrog. When an operator creates or selects a campaign in LabFrog,
+The `experiment_id` field is sourced from the scientist's **MediaWiki campaign page
+choice** inside LabFrog. When a scientist creates or selects a campaign in LabFrog,
 they pick (or create) a MediaWiki page for that campaign; LabFrog stores the page
 title and derives `experiment_id` from it by normalizing to underscores and the
 `Name_MM.YYYY` convention. The SQLite/NeXus export pipeline then plumbs this value
@@ -87,10 +87,10 @@ through every export row, so by the time an event reaches DAMNIT, `experiment_id
 is already the canonical, human-readable, wiki-linked campaign identifier.
 
 This design means:
-- There is always a wiki page for every campaign that DAMNIT ingests (the operator
+- There is always a wiki page for every campaign that DAMNIT ingests (the scientist
   had to pick or create one in LabFrog).
 - The wiki page is the human-facing record of what the campaign was about, what was
-  measured, who participated, and any notes the operator recorded during the run.
+  measured, who participated, and any notes the scientists recorded during the run.
 - The DAMNIT `GET /metadata/hzdr/sources/{source_key}/wiki` endpoint turns that
   identifier back into a direct link to the wiki page plus live API metadata. See
   [MediaWiki integration](mediawiki-integration.md) for the full endpoint reference.
