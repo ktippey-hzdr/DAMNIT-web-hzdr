@@ -7,13 +7,88 @@ campaign context meet.
 
 ## Where DAMNIT sits
 
-| From | To | What crosses |
-| --- | --- | --- |
-| Kafka `draco.trigger` | DAMNIT | numbered shot triggers |
-| Kafka `planet.watchdog.events` | DAMNIT | file and product events |
-| labfrog-sqlite-tools | DAMNIT | the portable campaign export |
-| DAMNIT | a campaign NeXus file | the canonical per-campaign view |
-| DAMNIT | scicat_plugin | a registration request |
+DAMNIT is the **consumer, reconciler and campaign builder** - the one place the
+events and the campaign context meet. The diagram shows the whole constellation
+so DAMNIT's place is visible.
+
+```mermaid
+flowchart LR
+    subgraph CAPTURE ["Capture"]
+        SC["shotcounter"]:::producer
+        LF["LabFrog"]:::app
+    end
+    subgraph NUMBER ["Numbering"]
+        AU["shot authority"]:::producer
+    end
+    subgraph EVENTS ["Events"]
+        PW["DAQ File Watchdog"]:::producer
+        KB[("Kafka<br>draco.trigger<br>planet.watchdog.events")]:::broker
+        AH["asapo-for-hzdr-damnit<br>staging and replay"]:::devtool
+    end
+    subgraph BUILD ["Build"]
+        LST["labfrog-sqlite-tools"]:::app
+        DW["DAMNIT<br>reconcile · build · API · UI"]:::app
+    end
+    subgraph OUT ["Output"]
+        NX[("campaign NeXus")]:::store
+        SCP["scicat_plugin"]:::app
+        SCI[("SciCat")]:::store
+    end
+    subgraph DESIGN ["Design time"]
+        NDS["NeXus Design Studio"]:::devtool
+        SA["shot-aligner<br>vendored packs"]:::devtool
+    end
+
+    SC -->|"ZMQ"| AU
+    AU -->|"draco.trigger"| KB
+    AU -.->|"shot number"| LF
+    AU -.->|"shot number"| PW
+    PW -->|"planet.watchdog.events"| KB
+    LF -->|"SQLite export"| LST
+    LST -->|"projection"| DW
+    KB -->|"hzdr-event-v1"| DW
+    AH -.->|"spool"| DW
+    DW --> NX
+    DW -->|"registration request"| SCP
+    SCP --> SCI
+    NDS -.->|"profiles · catalogue · keys"| DW
+    SA -.->|"packs · mappings"| DW
+
+    classDef app fill:#d8f3ef,stroke:#0f766e,stroke-width:1.5px,color:#083f3a
+    classDef producer fill:#fff3bf,stroke:#b7791f,stroke-width:1.5px,color:#5f3700
+    classDef store fill:#e8edf3,stroke:#64748b,stroke-width:1.5px,color:#1f2937
+    classDef broker fill:#e7e0f2,stroke:#7e57c2,stroke-width:1.5px,color:#2f1b4d
+    classDef devtool fill:#ffffff,stroke:#94a3b8,stroke-width:1.5px,stroke-dasharray:4 4,color:#475569
+```
+
+## What one campaign build goes through
+
+The same flow as a sequence, so the order and the decision at each step are
+explicit. This is what DAMNIT does for one campaign.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant KB as Kafka
+    participant LST as sqlite-tools
+    participant DW as DAMNIT
+    participant SCP as scicat_plugin
+    participant SCI as SciCat
+
+    KB->>DW: draco.trigger + planet.watchdog.events
+    LST->>DW: campaign projection
+    DW->>DW: normalize source events
+    DW->>DW: resolve the campaign (LabFrog record, schedule, ruling)
+    DW->>DW: match files to shots
+    DW->>DW: build the campaign NeXus (atomic publish)
+    DW->>SCP: registration request (path + metadata)
+    SCP->>SCI: dataset + origdatablock
+    SCI-->>SCP: PID
+```
+
+A trigger arrives with `unassigned` as its campaign; DAMNIT resolves it, first
+match wins: the LabFrog record with that shot number, the campaign schedule, a
+reviewer's ruling; otherwise it stays `unassigned`.
 
 ## The shared facts DAMNIT owns
 
