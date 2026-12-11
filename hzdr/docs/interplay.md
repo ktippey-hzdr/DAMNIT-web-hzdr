@@ -66,24 +66,45 @@ flowchart LR
 The same flow as a sequence, so the order and the decision at each step are
 explicit. This is what DAMNIT does for one campaign.
 
+The participant boxes carry the role colours used throughout this page
+(violet broker, teal application, slate store), and the shaded bands group the
+steps into phases.
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant KB as Kafka
-    participant LST as sqlite-tools
-    participant DW as DAMNIT
-    participant SCP as scicat_plugin
-    participant SCI as SciCat
+    box rgb(231,224,242) Broker
+        participant KB as Kafka
+    end
+    box rgb(216,243,239) Applications
+        participant LST as sqlite-tools
+        participant DW as DAMNIT
+        participant SCP as scicat_plugin
+    end
+    box rgb(232,237,243) Stores
+        participant SCI as SciCat
+    end
 
+    rect rgba(126,87,194,0.10)
+    Note over KB,DW: take in the sources
     KB->>DW: draco.trigger + planet.watchdog.events
     LST->>DW: campaign projection
     DW->>DW: normalize source events
+    end
+
+    rect rgba(15,118,110,0.10)
+    Note over DW: resolve and build
     DW->>DW: resolve the campaign (LabFrog record, schedule, ruling)
     DW->>DW: match files to shots
     DW->>DW: build the campaign NeXus (atomic publish)
+    end
+
+    rect rgba(100,116,139,0.10)
+    Note over DW,SCI: register
     DW->>SCP: registration request (path + metadata)
     SCP->>SCI: dataset + origdatablock
     SCI-->>SCP: PID
+    end
 ```
 
 A trigger arrives with `unassigned` as its campaign; DAMNIT resolves it, first
