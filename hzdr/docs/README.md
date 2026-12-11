@@ -29,8 +29,10 @@ shotcounter branch merge (I3) was superseded by the shot authority. See the
 | [Architecture](architecture.md) | Canonical identity, event model, NeXus layout, and system boundaries |
 | [Screenshots](screenshots.md) | Current UI: home, shot table, context builder (Help me choose and the builder), review matches, in-app docs, flow monitor |
 | [User guide](guides/user-guide.md) | Find a campaign, inspect shots, and resolve review cases |
+| [Interplay](interplay.md) | How DAMNIT couples to the other repositories: the contracts it owns, what a change breaks, and where the guard lives |
+| [Site map](site-map.md) | What this documentation contains, and where everything else lives |
 
-## Reference — data model & standards
+## Reference - data model & standards
 
 | Document | Purpose |
 | --- | --- |
@@ -42,7 +44,7 @@ shotcounter branch merge (I3) was superseded by the shot authority. See the
 | [openPMD linking](openpmd-linking.md) | The `metadata.simulation` link object for referencing PIC/openPMD simulation output per shot |
 | [MediaWiki integration](mediawiki-integration.md) | Read-only campaign-to-wiki link, configuration, and API endpoint |
 
-## Plans — active
+## Plans - active
 
 The first four plans were reviewed on 2026-07-23 and remain active because
 each has open human, deployment, producer, or upstreaming gates; the openPMD
@@ -71,7 +73,7 @@ only Phase 5 (deployment evidence) remains.
 | [Container writer](plans/container-writer.md) | Campaign output phase 3: how the worker turns a shot's events into `shots/<date>_<number>.nxs` outside the campaign lock |
 | [openPMD projection](plans/openpmd-projection-plan.md) | DAMNIT's slice of the multi-source openPMD companion: canonical path inventory, synthetic fixture, projection preflight |
 
-## Plans — delivered (`plans/done/`)
+## Plans - delivered (`plans/done/`)
 
 Shipped features, kept for the design rationale and history.
 
@@ -79,7 +81,7 @@ Shipped features, kept for the design rationale and history.
 | --- | --- |
 | [Auto builder-trigger](plans/done/auto-builder-trigger-plan.md) | Debounced rebuild of the canonical NeXus + catalog after new spool events (✅ done) |
 | [SciCat registration](plans/done/scicat-registration-plan.md) | Register the campaign NeXus file as a citable SciCat dataset (✅ done) |
-| [UI optimization](plans/done/ui-optimization-plan.md) | UI space/usability critique and the WP1–WP4 plan (✅ merged, PR #2) |
+| [UI optimization](plans/done/ui-optimization-plan.md) | UI space/usability critique and the WP1-WP4 plan (✅ merged, PR #2) |
 
 ## Status & process
 
