@@ -88,23 +88,16 @@ flowchart LR
 
 ## Which page answers which question
 
-The same map, read as a lookup. Each row is a question a maintainer actually
-asks, and the one page that answers it.
-
-```mermaid
-flowchart LR
-    Q1["How do the repositories work together?"]:::q --> A1["system-overview.md"]:::app
-    Q2["What is the event envelope?"]:::q --> A2["event-schema.md"]:::app
-    Q3["How are files matched to shots?"]:::q --> A3["architecture.md"]:::app
-    Q4["Where does a field go in NeXus?"]:::q --> A4["nexus-semantic-maps.md"]:::app
-    Q5["What is the target profile?"]:::q --> A5["nxhzdr-target-profile.md"]:::app
-    Q6["How do target fields map?"]:::q --> A6["target-ontology.md"]:::app
-    Q7["What is still open?"]:::q --> A7["status/integration-roadmap.md"]:::app
-    Q8["What breaks if I change a contract?"]:::q --> A8["interplay.md"]:::app
-
-    classDef app fill:#d8f3ef,stroke:#0f766e,stroke-width:1.5px,color:#083f3a
-    classDef q fill:#fff8e6,stroke:#f6d365,stroke-width:1.5px,color:#475569
-```
+| Question | Page |
+| --- | --- |
+| How do the repositories work together? | [`system-overview.md`](system-overview.md) |
+| What is the event envelope? | [`event-schema.md`](event-schema.md) |
+| How are files matched to shots? | [`architecture.md`](architecture.md) |
+| Where does a field go in NeXus? | [`nexus-semantic-maps.md`](nexus-semantic-maps.md) |
+| What is the target profile? | [`nxhzdr-target-profile.md`](nxhzdr-target-profile.md) |
+| How do target fields map? | [`target-ontology.md`](target-ontology.md) |
+| What is still open? | [`status/integration-roadmap.md`](status/integration-roadmap.md) |
+| What breaks if I change a contract? | [`interplay.md`](interplay.md) |
 
 ## The build's own stages
 
