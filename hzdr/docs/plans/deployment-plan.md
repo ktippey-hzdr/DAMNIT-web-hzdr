@@ -1,51 +1,32 @@
 # DAMNIT-web-hzdr Deployment Plan
 
-Last full review: 2026-07-23
-Last partial re-check: 2026-09-15 -- code artefacts, branch status and the
-named test files were re-verified against the sibling repositories. Rows
-gated on the deployment VM (broker smoke test, restart/replay, ops config,
-SciCat PID back-population) were **not** re-checked and carry their 07-23
-state.
+Last full review: 2026-07-23. The status snapshot was renewed on 2026-12-16
+from the combo ledger and the host report of 2026-12-03; the steps below it are
+the July to October text.
 
-**Status:** Active. The documented deployment endpoint was not probed during
-this local cleanup pass. Live Kafka restart/replay and pilot-capture gates remain
-open, so this plan is not ready for `plans/done/`.
+**Status:** active. The live Kafka restart/replay gate (Step 3) is open, so
+this plan is not ready for `plans/done/`.
 
-## Status snapshot (2026-07-03)
+## Status snapshot (2026-12-16)
 
-- **Deployed:** see the `DAMNIT-web API+UI` row in [`fwkt-webapps/docs/operations/deployment-plan.md`](https://codebase.helmholtz.cloud/fwk/fwkt/fwkt-data-management/infrastructure/fwkt-webapps/-/blob/main/docs/operations/deployment-plan.md), which is the operator-facing record of what is actually running. This plan deliberately does not keep its own copy: the two disagreed for weeks, one saying the API was deployed and the other that the host had no unit at all. The offline pilot package gate passed on 2026-07-03 across DAMNIT, LabFrog, LabFrog SQLite tools, DAQ File Watchdog and shotcounter; live broker `-DockerTests` remains the deployment gate.
-- **Gate status:** `HZDR_combo/combo/integration-status.json` is the authoritative
-  record of which integration gates have passed (broker smoke test,
-  restart/replay, ops config, SciCat PID). Entries there are re-proved or
-  carry a dated attestation; this plan does not keep a second copy.
-- **Not yet done:** the Kafka spool consumer is disabled (the ASAPO one is optional, see Step 2); real-broker
-  restart/replay gate (Step 3) not run against the production broker; nginx
-  config for `fwkt-damnit` not yet recorded in the fwkt-webapps hub.
-- **Broker (decided 2026-07-02):** Kafka runs on this same VM
-  (`fwkt-webapps.fz-rossendorf.de:9092`, i.e. `149.220.77.19:9092`). It does
-  not listen on localhost, so `.env` uses `149.220.77.19:9092` too (corrected
-  2026-10-02; it used to say `localhost:9092`).
-- **Sidecar (optional; placement decided 2026-07-02):** if ASAPO is used, the
-  `asapo-for-hzdr-damnit` sidecar runs on this VM, writing `/data/damnit/hzdr/spool/asapo/` locally.
-- **Blocked on:** shotcounter branch merge (the broker is deployed and
-  reachable on this VM as of 2026-09-15)
-  (see `fwkt-webapps/docs/operations/deployment-plan.md`, Phases 1–2).
-- **Next steps, in order:** (1) enable the Kafka spool consumer (Step 1) --
-  the broker is now deployed, so this is unblocked, (2) run the go-live gate (Step 3) and pilot capture with
-  dedup counts, (3) enable the builder auto-trigger + (optional) SciCat
-  registration per campaign (Step 2b — landed 2026-07-04, replaces the manual
-  per-campaign builder run), (4) optionally, the ASAPO path, only when the LaserData
-  sidecar is live (Step 2 stays harness-only until then).
+- **Deployed:** see the `DAMNIT-web API+UI` row in [`fwkt-webapps/docs/operations/deployment-plan.md`](https://codebase.helmholtz.cloud/fwk/fwkt/fwkt-data-management/infrastructure/fwkt-webapps/-/blob/main/docs/operations/deployment-plan.md), the operator-facing record of what is running. This plan keeps no copy.
+- **Gate status:** `HZDR_combo/combo/integration-status.json` is the
+  authoritative record of which integration gates have passed.
+- **Running:** the Kafka spool consumer (Step 1), the builder auto-trigger and
+  the SciCat registration (Step 2b). Test triggers reached the spool on
+  2026-12-01; no real DRACO shot has.
+- **Open:** the restart/replay pass on the deployment broker (Step 3, `I5`) and
+  the first real instrument file from a lab PC (`I6`).
+- **Optional:** the ASAPO path (Step 2), only when the LaserData sidecar is live.
+- **Broker:** Kafka runs on the same VM and listens only on
+  `149.220.77.19:9092`, never on localhost, so `.env` uses that address too.
+- **Campaigns:** the builder takes a list (`DW_API_HZDR_BUILDER__CAMPAIGNS`);
+  LabFrog's Beamtime Setup gives the line for a new one. The planned pilot slug
+  `Pilot_Verification_07.2026` was never used on the host; it lives on in the
+  local pilot package and `api/.env.pilot.example`.
 - **Demo mode:** local `hzdr/scripts/hzdr-launch.ps1|.sh` with anonymized fixtures
   and the flow monitor; the GitHub Pages demo build (`build-demo.yml`) stays
-  the shareable no-backend demo. Demo/prod differ only by `.env` — keep it
-  that way.
-- **Campaign (decided 2026-07-02):** pilot runs as `Pilot_Verification_07.2026`;
-  switch to the real campaign slug at the first production campaign via the
-  campaign-rotation procedure.
-- **Pilot config exists:** `api/.env.pilot.example` (Kafka on/`149.220.77.19:9092`/pilot
-  slug; ASAPO off).
-- **Tests:** `hzdr/scripts/test-pilot-package.ps1 -NoCoverage` passed locally on 2026-07-03; broker-backed restart/replay checks still need to run against the deployment Kafka broker.
+  the shareable no-backend demo.
 
 The main application (FastAPI + frontend) is already running on the server. This
 document covers **wiring the data-transfer protocol pieces** — the Kafka and ASAPO

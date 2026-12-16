@@ -142,7 +142,7 @@ repos.
 
 A producer value always wins over the configured one; only gaps are filled,
 and every filled dataset carries `damnit_source="config"` so a campaign
-constant is never read as a measured value (NXhzdr_target profile v0.10,
+constant is never read as a measured value (since NXhzdr_target profile v0.10,
 [nexus-semantic-maps.md §2.4](nexus-semantic-maps.md#24-fixed-laser-system-constants-damnit_sourceconfig-since-v010)).
 Both emulators emit the three shot-carried keys as a real LaserData producer
 would, so the local end-to-end path is populated without any configuration.

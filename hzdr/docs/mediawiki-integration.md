@@ -85,9 +85,8 @@ header) or `DW_API_HZDR_WIKI__AUTHORIZATION_HEADER` (for a proxy/bot token schem
 in the API `.env` or instance config. These values are secrets and are only sent
 as outbound headers to `{base_url}/api.php`; they are not returned by the API.
 
-**Pilot prerequisite:** for the `Pilot_Verification_07.2026` campaign someone
-must create the `FWKT:Pilot_Verification_07.2026` page on the FWK wiki *before*
-the pilot, or the derived link will 404 (and `fetch=true` will report
+**Each campaign needs its own wiki page:** someone must create
+`FWKT:<campaign>` on the FWK wiki, or the derived link will 404 (and `fetch=true` will report
 `exists: false`).
 
 ## 4. API endpoint
@@ -173,7 +172,7 @@ could derive those links from the shot key. Not implemented; pattern would be
 | `DW_API_HZDR_WIKI__BASE_URL` configuration | ✅ implemented and committed |
 | `DW_API_HZDR_WIKI__NAMESPACE` / `metadata.wiki_page_title` + query-form, percent-encoded URLs | ✅ implemented and committed |
 | Tests for wiki link, optional API fetch, and configured auth headers | ✅ implemented and committed |
-| Create `FWKT:Pilot_Verification_07.2026` page before the pilot | ⬜ manual action (see fwkt-webapps docs/operations/outstanding-work.md) |
+| A wiki page per campaign | ⬜ manual, nice to have: DAMNIT works without one |
 | `action=cargoquery` structured reads (beamtime fields, IonenTargetOrigin) | ⬜ optional, post-pilot |
 | `prop=extracts` campaign abstract in UI | ⬜ optional |
 | Authenticated write-back of run summary | ⬜ not planned (wiki is the scientists' record) |
