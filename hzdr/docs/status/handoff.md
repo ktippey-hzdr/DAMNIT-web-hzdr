@@ -31,16 +31,17 @@ Its **Check connections** panel calls DAMNIT's `GET /config/health` when
 LabFrog's `DAMNIT_API_URL` is set.
 
 Trying Beamtime Setup with real data (LabFrog `plan.md` item 19: the watchdog
-collection readable, `DAMNIT_API_URL`, `BEAMTIME_RULES_DIR`), then setting up
-**Helical coils 2026** with it, is still open.
+collection readable, `DAMNIT_API_URL`, `BEAMTIME_RULES_DIR`) is still open.
+LabFrog was not ready in time for Helical coils 2026, so the next beamtime will
+be the first one set up with it.
 
 ## Open
 
 1. **SciCat duplicates.** New ones stopped with the content fingerprint (`I7`
    passed). The old replicates wait for a SciCat administrator: the service
    accounts may not delete them (`api/scripts/hzdr-scicat-duplicates.py`).
-2. **The test triggers 789–800 have no campaign.** Decide whether they get one; see
-   also the note on `--all-campaigns` in
+2. **The test triggers 789–800 stay ungrouped**, without a campaign (maintainer,
+   2026-12-16). Keep it so when rebuilding: see the note on `--all-campaigns` in
    [Next on the server](../guides/next-on-server.md).
 3. **The first real DRACO shot.** Then `uv run --no-sync poe
    check-shot-intake --restart-web` in `~/labfrog`. If nothing arrives, check
