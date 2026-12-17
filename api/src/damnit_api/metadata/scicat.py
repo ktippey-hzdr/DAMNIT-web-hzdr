@@ -14,7 +14,6 @@ SciCat URL/token stay in the plugin's own env — DAMNIT only knows the plugin U
 from __future__ import annotations
 
 import hashlib
-import json
 import logging
 from datetime import UTC, datetime
 from pathlib import Path, PurePath  # noqa: TC003
@@ -136,11 +135,14 @@ def read_previous_registration(
     """
     if not sources_file.exists():
         return None
+    from .hzdr_nexus import CatalogUnreadableError, read_catalog_payload
+
     try:
-        payload = json.loads(sources_file.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+        payload = read_catalog_payload(sources_file)
+    except (OSError, CatalogUnreadableError):
         return None
-    for source in payload.get("sources", []):
+    records = payload["sources"] if isinstance(payload, dict) else payload
+    for source in records:
         if source.get("key") != source_key:
             continue
         metadata = source.get("metadata", {})

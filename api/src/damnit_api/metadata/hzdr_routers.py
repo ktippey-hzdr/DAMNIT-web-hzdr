@@ -1012,6 +1012,21 @@ async def append_hzdr_emulator_event(
     )
 
 
+def _catalog_to_change(sources_file: Path) -> Any:
+    """The catalog for a read-change-write. Never from its copy: writing that
+    back would undo what was published since."""
+    try:
+        return json.loads(sources_file.read_bytes())
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "The campaign catalog is damaged, so nothing was changed. "
+                "The next build writes it again."
+            ),
+        ) from exc
+
+
 def append_emulated_shot(
     sources_file: Path,
     *,
@@ -1024,7 +1039,7 @@ def append_emulated_shot(
     if not sources_file.exists():
         raise HTTPException(status_code=404, detail="HZDR sources file not found.")
 
-    payload = json.loads(sources_file.read_text(encoding="utf-8"))
+    payload = _catalog_to_change(sources_file)
     sources = payload.get("sources", payload if isinstance(payload, list) else [])
     if not sources:
         raise HTTPException(status_code=404, detail="No HZDR sources to append to.")
@@ -1144,7 +1159,7 @@ def update_local_shot_status(
     if not sources_file.exists():
         raise HTTPException(status_code=404, detail="HZDR sources file not found.")
 
-    payload = json.loads(sources_file.read_text(encoding="utf-8"))
+    payload = _catalog_to_change(sources_file)
     sources = payload.get("sources", payload if isinstance(payload, list) else [])
     source_record = next(
         (source for source in sources if source.get("key") == source_key),
@@ -1207,7 +1222,7 @@ def update_local_shot_metadata(
     if not sources_file.exists():
         raise HTTPException(status_code=404, detail="HZDR sources file not found.")
 
-    payload = json.loads(sources_file.read_text(encoding="utf-8"))
+    payload = _catalog_to_change(sources_file)
     sources = payload.get("sources", payload if isinstance(payload, list) else [])
     source_record = next(
         (source for source in sources if source.get("key") == source_key),
@@ -1399,7 +1414,7 @@ def _load_source_record(
     """Read hzdr_sources.json and return the matching source record to mutate."""
     if not sources_file.exists():
         raise HTTPException(status_code=404, detail="HZDR sources file not found.")
-    payload = json.loads(sources_file.read_text(encoding="utf-8"))
+    payload = _catalog_to_change(sources_file)
     sources = payload.get("sources", payload if isinstance(payload, list) else [])
     source_record = next(
         (source for source in sources if source.get("key") == source_key),
@@ -1509,7 +1524,7 @@ def enrich_latest_emulated_shot(
         sequence=enrich_count,
     )
 
-    file_payload = json.loads(sources_file.read_text(encoding="utf-8"))
+    file_payload = _catalog_to_change(sources_file)
     _write_sources_payload(sources_file, file_payload, sources)
 
     _append_staged_emulator_event(

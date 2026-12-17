@@ -1,5 +1,6 @@
 """HZDR source metadata providers for file and MongoDB backed tests."""
 
+import logging
 import os
 import threading
 import time
@@ -10,11 +11,14 @@ from pathlib import Path
 from typing import Any
 
 import orjson
-from pydantic import BaseModel, Field, JsonValue, computed_field
+from fastapi import HTTPException
+from pydantic import BaseModel, Field, JsonValue, ValidationError, computed_field
 
 from ..shared.hzdr_paths import map_path, parse_path_map
 from ..shared.settings import MetadataSettings
 from .hzdr_event import HZDRPayloadRef
+
+logger = logging.getLogger(__name__)
 
 
 class HZDRSource(BaseModel):
@@ -565,7 +569,14 @@ class HZDRSourceProvider:
         local_path = self.local_hdf5_path(shot)
         if local_path is None or not local_path.exists():
             return None
-        return preview_hdf5_dataset(local_path, dataset_name)
+        try:
+            return preview_hdf5_dataset(local_path, dataset_name)
+        except OSError as exc:
+            logger.warning("No preview of %s: %s", local_path, exc)
+            raise HTTPException(
+                status_code=503,
+                detail=f"{local_path.name} cannot be read at the moment.",
+            ) from exc
 
 
 # One parsed catalog, the most recent one read. Home, Flow monitor and the
@@ -605,6 +616,45 @@ def clear_sources_cache() -> None:
         _sources_cache = None
 
 
+def _parse_catalog(raw: bytes) -> list[HZDRSource]:
+    """The catalog's campaigns. One that cannot be read hides only itself."""
+    payload = orjson.loads(raw)
+    records = payload["sources"] if isinstance(payload, dict) else payload
+    sources = []
+    for record in records:
+        try:
+            sources.append(HZDRSource.model_validate(record))
+        except ValidationError as exc:
+            name = record.get("key") if isinstance(record, dict) else None
+            logger.error("Catalog entry %r left out: %s", name, exc)
+    if records and not sources:
+        message = "no entry of the catalog can be read"
+        raise ValueError(message)
+    return sources
+
+
+def _last_good_catalog(path: Path, damage: Exception) -> list[HZDRSource]:
+    """What to show while ``path`` is damaged: the last parse, else its copy."""
+    from .hzdr_nexus import catalog_backup_path
+
+    with _SOURCES_CACHE_LOCK:
+        cached = _sources_cache
+    if cached is not None and cached[0][0] == str(path.resolve()):
+        logger.error("Catalog %s is damaged, serving the last good: %s", path, damage)
+        return list(cached[1])
+    backup = catalog_backup_path(path)
+    try:
+        sources = _parse_catalog(backup.read_bytes())
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        message = (
+            f"The campaign catalog {path.name} is damaged and there is no good copy. "
+            "The next build writes it again."
+        )
+        raise HTTPException(status_code=503, detail=message) from exc
+    logger.error("Catalog %s is damaged, serving %s: %s", path, backup.name, damage)
+    return sources
+
+
 def load_sources_file(path: Path | None) -> list[HZDRSource]:
     """Load tracked HZDR source metadata from a JSON file.
 
@@ -630,9 +680,10 @@ def load_sources_file(path: Path | None) -> list[HZDRSource]:
         if cached is not None and cached[0] == cache_key:
             return list(cached[1])
 
-    payload = orjson.loads(path.read_bytes() if raw is None else raw)
-    records = payload["sources"] if isinstance(payload, dict) else payload
-    sources = [HZDRSource.model_validate(record) for record in records]
+    try:
+        sources = _parse_catalog(path.read_bytes() if raw is None else raw)
+    except (ValueError, KeyError, TypeError) as exc:
+        return _last_good_catalog(path, exc)
     # Store only if the file did not change while it was being read.
     if cache_key is not None and _sources_file_identity(path) == identity:
         with _SOURCES_CACHE_LOCK:

@@ -101,6 +101,9 @@ UNITS=(
     "planet-watchdog-shot-authority|planet-watchdog|sync --locked --group deploy"
     "planet-watchdog-master|planet-watchdog|sync --locked --group deploy"
     "damnit-api|DAMNIT-web-hzdr/api|sync --locked"
+    # As fwkt-webapps/systemd/deploy-nds.sh, which installs it (with nginx).
+    # 3.13: newer Pythons get a NumPy this VM's CPU model cannot run.
+    "nexus-design-studio|nexus-design-studio|sync --locked --inexact --extra pynxtools --python 3.13"
 )
 
 # When HEAD last moved in this checkout (a pull), as epoch seconds.

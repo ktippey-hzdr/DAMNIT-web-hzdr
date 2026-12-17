@@ -543,7 +543,20 @@ views, and any full-rewrite of a JSON/catalog file.
 
 **What this protects against**: a process killed mid-write (disk full, OOM,
 `SIGKILL`, power loss after OS flush) leaves the previous output untouched.
-It does not protect against silent bit-rot of a file that was written correctly.
+
+**Damaged inputs cost only themselves** (tests: `test_hzdr_survives_faults.py`):
+
+| Damaged | What happens |
+| --- | --- |
+| A campaign's LabFrog export | That campaign is not built and the run reports it; its published file and catalog entry stay. The other campaigns are built |
+| A line in a spool | Left out and named in the log (`Spool line left out, <file>:<line>`); the file is not changed |
+| A Kafka record that is not JSON | Kept as `<spool>/_undecodable/<topic>-<partition>-<offset>.bin`; the consumer goes on |
+| The campaign schedule | The last good one, `.campaign-schedule.last-good.json` beside the catalog, is used. Without any, the build refuses, because routing would be a guess |
+| A line in the review sidecar | Left out and named; its event waits in Review matches again |
+| `hzdr_sources.json` | The web pages show the last good state; the next build puts the damaged file aside (`.damaged-<n>`) and goes on from `hzdr_sources.json.bak`, so each campaign keeps its SciCat id |
+
+A file that cannot be *opened* (a share that hiccups) is never treated as
+damaged: the build fails and the next one tries again.
 
 **Review-decision sidecar** (`.review.jsonl`): unlike the NeXus file and
 JSON catalog, this file is not rebuildable from upstream sources — it is the

@@ -66,6 +66,28 @@ def supported_fetch_limits(default_config: dict[str, Any]) -> dict[str, int]:
     return {k: v for k, v in FETCH_LIMITS.items() if k in default_config}
 
 
+#: Beside the campaign folders in the spool: records that were no JSON.
+UNDECODABLE_DIR = "_undecodable"
+
+
+class UndecodableValue(bytes):
+    """A record's bytes that are no JSON, handed on instead of raising.
+
+    An error in the deserializer comes out of ``poll`` before the position
+    moves, so the same record would be fetched, and fail, for ever: no event
+    of any campaign would arrive again.
+    """
+
+
+def deserialize_value(value: bytes | None) -> Any:
+    if value is None:
+        return None
+    try:
+        return json.loads(value.decode("utf-8"))
+    except (ValueError, RecursionError):
+        return UndecodableValue(value)
+
+
 def _build_kafka_consumer(
     bootstrap_servers: str | list[str],
     topics: list[str],
@@ -74,18 +96,13 @@ def _build_kafka_consumer(
     """Construct a real ``KafkaConsumer`` with manual-commit semantics."""
     from kafka import KafkaConsumer
 
-    def _deserialize_value(value: bytes | None) -> Any:
-        if value is None:
-            return None
-        return json.loads(value.decode("utf-8"))
-
     return KafkaConsumer(
         *topics,
         bootstrap_servers=bootstrap_servers,
         group_id=group_id,
         enable_auto_commit=False,
         auto_offset_reset="earliest",
-        value_deserializer=_deserialize_value,
+        value_deserializer=deserialize_value,
         **supported_fetch_limits(KafkaConsumer.DEFAULT_CONFIG),
     )
 
@@ -172,6 +189,10 @@ class KafkaSpoolConsumer(HZDRSpoolConsumer):
         for tp, recs in records.items():
             for record in recs:
                 value = record.value
+                if isinstance(value, UndecodableValue):
+                    self._keep_undecodable(value, tp, record.offset)
+                    offsets[tp] = _offset_and_metadata(record.offset + 1)
+                    continue
                 if not isinstance(value, dict):
                     logger.warning(
                         "Skipping non-object Kafka record at %s:%s offset %s",
@@ -183,6 +204,20 @@ class KafkaSpoolConsumer(HZDRSpoolConsumer):
                 messages.append(_with_transport_position(value, tp, record.offset))
                 offsets[tp] = _offset_and_metadata(record.offset + 1)
         return messages, offsets
+
+    def _keep_undecodable(self, value: bytes, tp: Any, offset: int) -> None:
+        """Keep a record that is no JSON as a file, and say so once."""
+        name = f"{getattr(tp, 'topic', '')}-{getattr(tp, 'partition', '')}-{offset}.bin"
+        path = self.config.spool_dir / UNDECODABLE_DIR / name
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(value)
+            kept = f"kept as {path}"
+        except OSError as exc:
+            kept = f"not kept ({exc})"
+        logger.error(
+            "Kafka record %s is not JSON (%d bytes); %s", name[:-4], len(value), kept
+        )
 
     async def _claim(self) -> tuple[list[dict[str, Any]], Any]:
         return await asyncio.to_thread(self._poll)
