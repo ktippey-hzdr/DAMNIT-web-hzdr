@@ -38,6 +38,7 @@ STEPS=()
 ALL_STEPS=(pull deploy tidy rebuild shotsheets labfrog alerts report)
 UV="${UV:-$HOME/.local/bin/uv}"
 DAMNIT_URL="${DAMNIT_URL:-http://127.0.0.1:8000}"
+INDEX_LIMIT="${INDEX_LIMIT:-15m}"
 STAMP="$(date +%Y%m%d-%H%M)"
 
 usage() { sed -n '3,30p' "$0" | sed 's/^# \{0,1\}//'; }
@@ -498,20 +499,30 @@ step_shotsheets() {
         case " ${days[*]:-} " in *" $day "*) ;; *) days+=("$day") ;; esac
     done < <(ditto_indexes)
     if [ ${#days[@]} -eq 0 ]; then ok "no day index holds a ditto mark"; return; fi
+    local n=0 rc
     for day in "${days[@]}"; do
+        n=$((n + 1))
         if [ "$APPLY" -eq 0 ]; then
             would "write the day index of $day again (shot-aligner)"
             continue
         fi
-        act "align.py --site fwkt-webapps index $day"
-        (cd "$repo" && "$UV" run --no-sync --no-default-groups \
-            shot_aligner/scripts/align.py --site fwkt-webapps index "$day") \
-            || fail "$day: the index was not written"
+        act "day $n of ${#days[@]}, $(date +%H:%M): align.py --site fwkt-webapps index $day"
+        # A folder that does not answer costs a minute, and a day can hold many
+        # (2026_03_26). The index is written at the end, so stopping is safe.
+        rc=0
+        (cd "$repo" && timeout --foreground -k 30 "$INDEX_LIMIT" "$UV" run --no-sync \
+            --no-default-groups shot_aligner/scripts/align.py --site fwkt-webapps \
+            index "$day") || rc=$?
+        case "$rc" in
+            0) ;;
+            124|137) warn "$day: stopped after $INDEX_LIMIT; its old index stays. Later, with more time: INDEX_LIMIT=2h bash $0 --apply --step shotsheets" ;;
+            *) fail "$day: the index was not written" ;;
+        esac
     done
     if [ "$APPLY" -eq 1 ]; then
         left="$(ditto_indexes)"
         if [ -z "$left" ]; then ok "no day index holds a ditto mark any more"
-        else fail "still holding one: $(tr '\n' ' ' <<<"$left")"; fi
+        else warn "still holding one: $(tr '\n' ' ' <<<"$left")"; fi
     fi
     local output="${LASER_SHOT_OUTPUT_ROOT:-$HOME/mnt/bigdata/HPLexp/Ions/nexus}"
     for day in "${days[@]}"; do
