@@ -35,8 +35,10 @@ of steps that ended in `FAIL`.
 
 `--all-campaigns`: the auto-trigger names only campaigns taking shots,
 because a named campaign's export may claim `unassigned` triggers during that
-build. No trigger has reached the shot authority yet, so rebuilding the old
-campaigns once now changes no routing. Use it if the check shows old campaign
+build. Until 2026-12-01 that was harmless, because no trigger
+existed. The spool now holds 800 unassigned test triggers from that day. A
+campaign claims one only if a LabFrog record carries its number or the
+campaign's schedule window covers 1 December, so check for that first. Use it if the check shows old campaign
 files still `MISSING` the column.
 
 ## 2. By hand, in order

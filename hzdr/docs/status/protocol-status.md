@@ -119,8 +119,8 @@ broker, then merge the shotcounter branch.
 
 **Outstanding:** the first live authority claim in LabFrog. Since 2026-11-11
 LabFrog's ZMQ intake runs as its own unit (`labfrog-shot-intake`), so a web-app
-restart no longer drops shots; no DRACO trigger has reached the shot authority
-yet. LabFrog's Beamtime Setup (deployed 2026-11-11) gives the
+restart no longer drops shots; only test triggers have reached the shot authority
+(2026-12-01), no real shot yet. LabFrog's Beamtime Setup (deployed 2026-11-11) gives the
 `DW_API_HZDR_BUILDER__CAMPAIGNS` line for each new campaign; see the
 operations guide.
 
