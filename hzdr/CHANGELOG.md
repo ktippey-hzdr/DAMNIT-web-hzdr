@@ -6,6 +6,10 @@ behaviour; the merge PR has the details.
 
 ## 2026-12-17
 
+### `next-on-server.sh`: the `shotsheets` step shows where it is
+- It says which day of how many it is on, and stops a day after 15 minutes
+  (`INDEX_LIMIT`). That day keeps its old index, and the others go on.
+
 ### One damaged file no longer stops the other campaigns
 - **Kafka:** a record that is not JSON was fetched again for ever, so no shot
   arrived any more. It is now kept in `<spool>/_undecodable/` and the consumer
