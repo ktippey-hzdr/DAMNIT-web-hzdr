@@ -104,7 +104,7 @@ def campaign_labfrog_export(
 def _spool_experiment_id(path: Path, fallback: str) -> str:
     """The campaign a spool file's messages name (folder names are slugs)."""
     try:
-        with path.open("r", encoding="utf-8") as handle:
+        with path.open("r", encoding="utf-8", errors="replace") as handle:
             for raw in handle:
                 try:
                     record = json.loads(raw)

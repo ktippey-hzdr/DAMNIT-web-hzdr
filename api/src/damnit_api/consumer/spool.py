@@ -61,7 +61,8 @@ def _load_staged_identities(path: Path) -> set[str]:
     identities: set[str] = set()
     if not path.exists():
         return identities
-    with path.open("r", encoding="utf-8") as fh:
+    # "replace": bytes that are no text make one bad line, not a dead consumer.
+    with path.open("r", encoding="utf-8", errors="replace") as fh:
         for lineno, raw in enumerate(fh, start=1):
             raw = raw.strip()
             if not raw:

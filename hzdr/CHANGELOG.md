@@ -6,6 +6,35 @@ behaviour; the merge PR has the details.
 
 ## 2026-12-17
 
+### One damaged file no longer stops the other campaigns
+- **Kafka:** a record that is not JSON was fetched again for ever, so no shot
+  arrived any more. It is now kept in `<spool>/_undecodable/` and the consumer
+  goes on. A spool holding bytes that are no text no longer stops the consumer
+  from starting.
+- **Builds:** one damaged LabFrog export, one bad line in the shared
+  `_unassigned` spool, a damaged campaign schedule or one damaged review
+  decision stopped the build of *every* campaign. Now only the campaign or line
+  concerned is left out, and the log names it. The schedule falls back to the
+  last good one.
+- **A trigger whose `experiment_id` is no text** was put into every campaign that
+  was built. It is left out and named.
+- **Review decisions:** a decision cut off by a power failure swallowed the next
+  one. It is put aside first.
+- **Catalog:** `hzdr_sources.json` has a copy (`.bak`), written with every
+  publish. A damaged catalog no longer costs the SciCat ids, which would have
+  registered every campaign a second time; a share that fails to answer no
+  longer makes the builder replace the catalog; and a lost catalog gets every
+  campaign back, also those whose content has not changed.
+- **Web pages:** a damaged catalog made every page fail (500). They show the last
+  good state, or say what is wrong (503). One unreadable campaign entry hides
+  only itself.
+- The building code changed, so the next build writes each campaign file once
+  again.
+
+### `next-on-server.sh` updates NeXus Design Studio too
+- The `deploy` step syncs and restarts `nexus-design-studio` like the other
+  apps. `fwkt-webapps/systemd/deploy-nds.sh` is needed only to install it.
+
 ### `next-on-server.sh`: Shotsheet indexes, alerts, hidden shots
 - New step `shotsheets`: shot-aligner took a ditto mark for a value until this
   day. The step finds the day indexes that hold one, writes them again with

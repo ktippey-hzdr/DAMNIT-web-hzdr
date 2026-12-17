@@ -185,6 +185,7 @@ AREAS = (
             f"{T}/test_hzdr_kafka_fetch_limits.py",
             f"{T}/test_hzdr_kafka_spool.py",
             f"{T}/test_hzdr_multi_campaign.py",
+            f"{T}/test_hzdr_survives_faults.py",
             f"{T}/test_hzdr_spool.py",
         ),
         watch_next=(

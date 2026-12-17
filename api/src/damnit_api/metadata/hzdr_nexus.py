@@ -28,6 +28,7 @@ import numpy as np
 from .hzdr_aligner import SHOTSHEET_SOURCE, AlignerClaim, FileKey, claim_for_event
 from .hzdr_event import (
     EVENT_REQUIRED_FIELDS,
+    HZDR_EVENT_SCHEMA_VERSION,
     METADATA_KEY_REGISTRY,
     UNASSIGNED_EXPERIMENT_ID,
     check_values_size,
@@ -531,11 +532,59 @@ def write_json_atomic(path: Path, payload: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temp_path = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
     try:
-        temp_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        with temp_path.open("w", encoding="utf-8") as handle:
+            handle.write(json.dumps(payload, indent=2))
+            # On disk before the rename, or a power failure can leave the new
+            # name with no content.
+            handle.flush()
+            os.fsync(handle.fileno())
         replace_with_retry(temp_path, path)
     except BaseException:
         temp_path.unlink(missing_ok=True)
         raise
+
+
+class CatalogUnreadableError(ValueError):
+    """The source catalog is damaged, and so is (or there is no) copy of it."""
+
+
+def catalog_backup_path(sources_file: Path) -> Path:
+    """The copy of the catalog that every merge writes beside it."""
+    return sources_file.with_name(sources_file.name + ".bak")
+
+
+def read_catalog_payload(sources_file: Path) -> dict[str, Any] | list[Any]:
+    """The catalog as JSON; its copy when the file itself is damaged.
+
+    Raises ``CatalogUnreadableError`` when neither can be read. A file that
+    cannot be *opened* raises its ``OSError``: a share that hiccups is not a
+    damaged catalog, and nobody may replace one because of it.
+    """
+    failed: ValueError | None = None
+    for path in (sources_file, catalog_backup_path(sources_file)):
+        try:
+            payload = json.loads(path.read_bytes())
+        except ValueError as exc:
+            failed = failed or exc
+            continue
+        except OSError:
+            if failed is None:
+                raise
+            break
+        if isinstance(payload, list) or (
+            isinstance(payload, dict) and isinstance(payload.get("sources"), list)
+        ):
+            if failed is not None:
+                logger.warning(
+                    "Catalog %s is damaged (%s); reading its copy %s",
+                    sources_file,
+                    failed,
+                    path.name,
+                )
+            return payload
+        failed = failed or ValueError("not a source catalog")
+    message = f"The source catalog {sources_file} is damaged: {failed}"
+    raise CatalogUnreadableError(message) from failed
 
 
 REVIEW_LEVELS = ("BASE", "REVIEWED", "VERIFIED")
@@ -555,6 +604,57 @@ def review_sidecar_backup_path(sources_file: Path) -> Path:
     """
     sidecar = review_sidecar_path(sources_file)
     return sidecar.with_name(sidecar.name + ".bak")
+
+
+def _append_to_sidecar(sources_file: Path, record: dict[str, Any]) -> None:
+    """Append one decision to the sidecar, on disk before this returns.
+
+    A line cut off by an earlier crash is moved aside first (as the spools do
+    it), so it cannot swallow this decision too.
+    """
+    from ..consumer.spool import _repair_torn_tail
+
+    sidecar = review_sidecar_path(sources_file)
+    sidecar.parent.mkdir(parents=True, exist_ok=True)
+    _repair_torn_tail(sidecar)
+    with sidecar.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(record) + "\n")
+        fh.flush()
+        os.fsync(fh.fileno())
+    # Rolling backup - copied after fsync so it is always a coherent snapshot.
+    # If the sidecar is lost, recover by renaming this file back to the sidecar
+    # path. At most one decision is lost (the one written before the failure).
+    shutil.copy2(sidecar, review_sidecar_backup_path(sources_file))
+
+
+def _sidecar_records(sidecar: Path) -> Iterator[dict[str, Any]]:
+    """Every readable decision in a sidecar, in order.
+
+    A damaged line is named in the log and left out. Refusing the file instead
+    would stop the builds of every campaign over one decision, whose event
+    simply waits in Review matches again.
+    """
+    if not sidecar.exists():
+        return
+    for lineno, raw in enumerate(sidecar.read_bytes().split(b"\n"), 1):
+        if not raw.strip():
+            continue
+        try:
+            record = json.loads(raw)
+        except ValueError as exc:
+            record = None
+            reason = str(exc)
+        else:
+            reason = "not an object"
+        if isinstance(record, dict):
+            yield record
+        else:
+            logger.warning(
+                "Review sidecar %s, line %d is damaged and left out: %s",
+                sidecar,
+                lineno,
+                reason,
+            )
 
 
 def append_review_decision(
@@ -600,16 +700,7 @@ def append_review_decision(
         record["shot_key"] = shot_key
     if candidate_shot_keys is not None:
         record["candidate_shot_keys"] = candidate_shot_keys
-    sidecar = review_sidecar_path(sources_file)
-    sidecar.parent.mkdir(parents=True, exist_ok=True)
-    with sidecar.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(record) + "\n")
-        fh.flush()
-        os.fsync(fh.fileno())
-    # Rolling backup - copied after fsync so it is always a coherent snapshot.
-    # If the sidecar is lost, recover by renaming this file back to the sidecar
-    # path. At most one decision is lost (the one written before the failure).
-    shutil.copy2(sidecar, review_sidecar_backup_path(sources_file))
+    _append_to_sidecar(sources_file, record)
 
 
 def load_review_decisions(
@@ -622,19 +713,8 @@ def load_review_decisions(
     highest ``review_level`` rank wins; ties go to the last entry (latest in
     time, since entries are appended in order).
     """
-    sidecar = review_sidecar_path(sources_file)
-    if not sidecar.exists():
-        return {}
     decisions: dict[str, dict[str, Any]] = {}
-    for lineno, raw in enumerate(sidecar.read_text(encoding="utf-8").splitlines(), 1):
-        raw = raw.strip()
-        if not raw:
-            continue
-        try:
-            record = json.loads(raw)
-        except json.JSONDecodeError as exc:
-            msg = f"Corrupt review sidecar {sidecar}, line {lineno}: {exc}"
-            raise ValueError(msg) from exc
+    for record in _sidecar_records(review_sidecar_path(sources_file)):
         if record.get("source_key") != source_key:
             continue
         event_id = record.get("event_id")
@@ -692,13 +772,7 @@ def append_experiment_ruling(
         "at": datetime.now(UTC).isoformat(),
         "note": note,
     }
-    sidecar = review_sidecar_path(sources_file)
-    sidecar.parent.mkdir(parents=True, exist_ok=True)
-    with sidecar.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(record) + "\n")
-        fh.flush()
-        os.fsync(fh.fileno())
-    shutil.copy2(sidecar, review_sidecar_backup_path(sources_file))
+    _append_to_sidecar(sources_file, record)
 
 
 def load_experiment_rulings(sidecars: Iterable[Path]) -> dict[int, str]:
@@ -724,18 +798,7 @@ def load_experiment_ruling_records(
     """
     rulings: dict[int, tuple[int, dict[str, Any]]] = {}
     for sidecar in sidecars:
-        if not sidecar.exists():
-            continue
-        text = sidecar.read_text(encoding="utf-8")
-        for lineno, raw in enumerate(text.splitlines(), 1):
-            raw = raw.strip()
-            if not raw:
-                continue
-            try:
-                record = json.loads(raw)
-            except json.JSONDecodeError as exc:
-                msg = f"Corrupt review sidecar {sidecar}, line {lineno}: {exc}"
-                raise ValueError(msg) from exc
+        for record in _sidecar_records(sidecar):
             if record.get("action") != EXPERIMENT_RULING_ACTION:
                 continue
             shot_number = _as_optional_int(record.get("shot_number"))
@@ -872,6 +935,69 @@ def _acknowledge_never_shot_kinds(
     return closed
 
 
+def iter_spool_records(path: Path) -> Iterator[tuple[int, dict[str, Any]]]:
+    """(line number, record) of every readable line of a JSONL spool.
+
+    A spool is shared by every campaign, so one damaged line is named in the
+    log and left out; the file keeps it as it is.
+    """
+    for lineno, raw in enumerate(path.read_bytes().split(b"\n"), 1):
+        if not raw.strip():
+            continue
+        try:
+            record = json.loads(raw)
+        except ValueError as exc:
+            skip_spool_line(path, lineno, exc)
+            continue
+        problem = _spooled_event_problem(record)
+        if problem:
+            skip_spool_line(path, lineno, problem)
+        else:
+            yield lineno, record
+
+
+def _spooled_event_problem(record: object) -> str | None:
+    """What makes a spooled record unusable, in the fields a build relies on.
+
+    Not the full contract: an older producer's extra or odd field must not
+    make its shots disappear. A missing ``experiment_id`` is fine (the folder
+    names the campaign); one that is no text would pass the shot to every
+    campaign that is built.
+    """
+    if not isinstance(record, dict):
+        return "not an object"
+    if record.get("schema_version") != HZDR_EVENT_SCHEMA_VERSION:
+        return None
+    for name in ("source", "kind", "timestamp"):
+        value = record.get(name)
+        if not isinstance(value, str) or not value.strip():
+            return f"{name} is not a text"
+    if not isinstance(record.get("experiment_id", ""), str):
+        return "experiment_id is not a text"
+    number = record.get("shot_number")
+    if isinstance(number, int) and not 0 <= number < 2**63:
+        return f"shot_number {number} is out of range"
+    return None
+
+
+def skip_spool_line(path: Path, lineno: int, reason: object) -> None:
+    logger.warning("Spool line left out, %s:%d: %s", path, lineno, reason)
+
+
+def load_spooled_events(paths: Iterable[Path]) -> list[dict[str, Any]]:
+    """``load_normalized_events`` for spools: a bad line costs only itself."""
+    events: list[dict[str, Any]] = []
+    for path in paths:
+        for lineno, record in iter_spool_records(path):
+            try:
+                _check_normalized_event(path, record)
+            except ValueError as exc:
+                skip_spool_line(path, lineno, exc)
+                continue
+            events.append(record)
+    return events
+
+
 def load_normalized_events(paths: Iterable[Path]) -> list[dict[str, Any]]:
     """Load normalized events from JSON or JSONL files.
 
@@ -890,21 +1016,23 @@ def load_normalized_events(paths: Iterable[Path]) -> list[dict[str, Any]]:
             else [_load_json_record(path, text)]
         )
         for record in records:
-            missing = sorted(EVENT_REQUIRED_FIELDS - set(record))
-            if missing:
-                message = f"{path} is missing normalized event field(s): " + ", ".join(
-                    missing
-                )
-                raise ValueError(message)
-            if not isinstance(record["payload_ref"], dict):
-                message = f"{path} payload_ref must be an object"
-                raise ValueError(message)
-            values_error = check_values_size(record.get("values"))
-            if values_error:
-                message = f"{path}: {values_error}"
-                raise ValueError(message)
+            _check_normalized_event(path, record)
             events.append(record)
     return events
+
+
+def _check_normalized_event(path: Path, record: dict[str, Any]) -> None:
+    missing = sorted(EVENT_REQUIRED_FIELDS - set(record))
+    if missing:
+        message = f"{path} is missing normalized event field(s): " + ", ".join(missing)
+        raise ValueError(message)
+    if not isinstance(record["payload_ref"], dict):
+        message = f"{path} payload_ref must be an object"
+        raise ValueError(message)
+    values_error = check_values_size(record.get("values"))
+    if values_error:
+        message = f"{path}: {values_error}"
+        raise ValueError(message)
 
 
 def _load_jsonl_records(path: Path, text: str) -> list[dict[str, Any]]:
@@ -4183,24 +4311,27 @@ def write_sources_catalog(
         write_json_atomic(sources_file, {"sources": [source]})
         return
     with catalog_write_lock(sources_file):
-        write_json_atomic(sources_file, _merged_catalog(sources_file, source))
+        merged = _merged_catalog(sources_file, source)
+        write_json_atomic(sources_file, merged)
+        try:
+            write_json_atomic(catalog_backup_path(sources_file), merged)
+        except OSError as exc:  # the catalog itself is published
+            logger.warning("No copy of catalog %s written: %s", sources_file, exc)
 
 
 def _merged_catalog(sources_file: Path, source: dict[str, Any]) -> dict[str, Any]:
     """The catalog on disk with ``source`` put in place of its old entry.
 
-    A catalog that cannot be read is replaced, with a warning: every
-    multi-campaign run rebuilds each campaign, so the other entries return
-    within that run.
+    A damaged catalog is put aside as ``<name>.damaged-<n>`` and its copy is
+    used: an entry holds the campaign's SciCat id, and losing that would
+    register the campaign a second time. Without a usable copy the catalog
+    starts afresh; a multi-campaign run publishes every campaign that is
+    missing from it.
     """
     payload: dict[str, Any] = {}
     records: list[Any] = []
     if sources_file.exists():
-        try:
-            existing = json.loads(sources_file.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            logger.warning("Replacing unreadable catalog %s: %s", sources_file, exc)
-            existing = {}
+        existing = _catalog_to_merge(sources_file)
         if isinstance(existing, dict):
             payload = existing
             records = list(existing.get("sources") or [])
@@ -4218,6 +4349,25 @@ def _merged_catalog(sources_file: Path, source: dict[str, Any]) -> dict[str, Any
     if not placed:
         merged.append(source)
     return {**payload, "sources": merged}
+
+
+def _catalog_to_merge(sources_file: Path) -> dict[str, Any] | list[Any]:
+    raw = sources_file.read_bytes()
+    try:
+        json.loads(raw)
+    except ValueError:
+        n = 1
+        while (
+            aside := sources_file.with_name(f"{sources_file.name}.damaged-{n}")
+        ).exists():
+            n += 1
+        aside.write_bytes(raw)
+        logger.warning("Damaged catalog %s kept as %s", sources_file, aside.name)
+    try:
+        return read_catalog_payload(sources_file)
+    except CatalogUnreadableError as exc:
+        logger.warning("Starting the catalog afresh: %s", exc)
+        return {}
 
 
 @contextlib.contextmanager

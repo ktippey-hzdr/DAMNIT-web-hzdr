@@ -416,6 +416,24 @@ place, so the existing ones stay in the campaign file. To take them out,
 move `<c>/shots/` aside (never delete the output root) and rebuild the
 campaign.
 
+## A damaged file
+
+One damaged file stops only its own campaign or line
+([what happens for each](../architecture.md#write-atomicity)). To see whether
+there is one:
+
+```bash
+sudo journalctl -u damnit-api --since today | grep -iE "damaged|left out|not usable|cannot be read"
+ls ~/mnt/bigdata/HPLexp/nexus/hzdr_sources.json.damaged-* 2>/dev/null
+```
+
+- **An export:** run `sudo systemctl start labfrog-export-refresh`. If it skips the
+  campaign as unchanged, move that one `.sqlite` aside first (not beside it, a
+  second `.sqlite` in the folder is read too); it is made new from LabFrog.
+- **A review line:** decide that event again in Review matches.
+- **A spool line or `_undecodable` file:** keep it and tell the maintainer. It may be
+  a shot that nothing else recorded.
+
 ## A build that never finishes
 
 Symptom: builds fail with `Lock guard ... stayed busy for 10.0 s`, or nothing

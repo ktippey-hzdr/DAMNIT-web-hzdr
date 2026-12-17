@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
+import logging
 import os
+import sqlite3
 import sys
 import traceback
 from pathlib import Path
@@ -36,22 +39,31 @@ from damnit_api.metadata.hzdr_aligner import (
 from damnit_api.metadata.hzdr_event import UNASSIGNED_EXPERIMENT_ID
 from damnit_api.metadata.hzdr_nexus import (
     discover_labfrog_data_products,
+    iter_spool_records,
     load_campaign_schedule,
     load_experiment_rulings,
     load_normalized_events,
+    load_spooled_events,
     merge_labfrog_shots,
     normalize_labfrog_mongo_shots,
     normalize_processed_trigger_message,
     normalize_watchdog_document,
+    read_catalog_payload,
     read_labfrog_nexus_shots,
     read_labfrog_sqlite_shots,
     reconcile_canonical_shots,
     review_sidecar_path,
     single_writer_lock,
+    skip_spool_line,
     write_nexus_bridge,
     write_sources_catalog,
 )
 from damnit_api.shared.hzdr_paths import missing_mount
+
+logger = logging.getLogger(__name__)
+
+#: The last campaign schedule that could be read, kept beside the catalog.
+SCHEDULE_COPY = ".campaign-schedule.last-good.json"
 
 
 def load_mongo_shots(args: argparse.Namespace) -> list[dict[str, Any]]:
@@ -87,6 +99,60 @@ def load_json_records(paths: list[Path]) -> list[dict[str, Any]]:
         else:
             records.append(json.loads(text))
     return records
+
+
+def load_trigger_events(
+    paths: list[Path], *, experiment_id: str | None = None, spooled: bool = False
+) -> list[dict[str, Any]]:
+    """Trigger messages as events; from a spool, a bad line costs only itself."""
+    if not spooled:
+        return [
+            normalize_processed_trigger_message(document, experiment_id=experiment_id)
+            for document in load_json_records(paths)
+        ]
+    events = []
+    for path in paths:
+        for lineno, document in iter_spool_records(path):
+            try:
+                events.append(
+                    normalize_processed_trigger_message(
+                        document, experiment_id=experiment_id
+                    )
+                )
+            except (ValueError, TypeError, KeyError) as error:
+                skip_spool_line(path, lineno, error)
+    return events
+
+
+def load_schedule(path: Path, keep: Path) -> tuple[list[dict[str, Any]], Path]:
+    """The campaign schedule and the file it came from.
+
+    The schedule places shots, so a build without it would take them out of
+    their campaigns. ``keep`` holds the last good one; it stands in, with a
+    warning, while the file LabFrog exports is damaged or missing.
+    """
+    try:
+        schedule = load_campaign_schedule(path)
+    except (OSError, ValueError) as error:
+        if not keep.is_file():
+            raise
+        logger.warning(
+            "Campaign schedule %s not usable (%s); using the last good one, %s",
+            path,
+            error,
+            keep,
+        )
+        return load_campaign_schedule(keep), keep
+    try:
+        content = path.read_bytes()
+        if not keep.is_file() or keep.read_bytes() != content:
+            keep.parent.mkdir(parents=True, exist_ok=True)
+            temporary = keep.with_name(f"{keep.name}.{os.getpid()}.tmp")
+            temporary.write_bytes(content)
+            temporary.replace(keep)
+    except OSError as error:
+        logger.warning("No copy of the campaign schedule kept: %s", error)
+    return schedule, path
 
 
 def select_experiment_id(
@@ -172,7 +238,8 @@ def build(
     merge. Called with ``args`` alone, it is the single-campaign build.
     """
     event_paths = [*(args.events_jsonl or []), *(args.event_json or [])]
-    events = load_normalized_events(event_paths)
+    spooled = getattr(args, "spooled", False)
+    events = (load_spooled_events if spooled else load_normalized_events)(event_paths)
     if labfrog_shots is None:
         nexus_shots = (
             read_labfrog_nexus_shots(args.labfrog_nexus) if args.labfrog_nexus else []
@@ -194,10 +261,9 @@ def build(
         )
     if args.trigger_jsonl:
         events.extend(
-            normalize_processed_trigger_message(
-                document, experiment_id=args.experiment_id
+            load_trigger_events(
+                args.trigger_jsonl, experiment_id=args.experiment_id, spooled=spooled
             )
-            for document in load_json_records(args.trigger_jsonl)
         )
     experiment_id = select_experiment_id(
         args.experiment_id, events, labfrog_shots, args.labfrog_nexus
@@ -279,7 +345,7 @@ def build(
         catalog_title=catalog_title,
     )
     if not getattr(args, "force", False) and _unchanged(
-        stamp_path, digest, output_nexus, sources_file
+        stamp_path, digest, output_nexus, sources_file, args.source_key
     ):
         print(f"Canonical NeXus ({experiment_id}): unchanged, not rewritten")
         args.published = False
@@ -388,8 +454,23 @@ def _result_digest(
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+@functools.lru_cache(maxsize=1)
+def _catalog_keys(sources_file: Path, stat: tuple[int, ...]) -> frozenset[str]:
+    """The campaigns in the catalog; parsed once while ``stat`` stays the same."""
+    try:
+        payload = read_catalog_payload(sources_file)
+    except (OSError, ValueError):
+        return frozenset()
+    records = payload["sources"] if isinstance(payload, dict) else payload
+    return frozenset(str(r.get("key")) for r in records if isinstance(r, dict))
+
+
 def _unchanged(
-    stamp_path: Path, digest: str, output_nexus: Path, sources_file: Path
+    stamp_path: Path,
+    digest: str,
+    output_nexus: Path,
+    sources_file: Path,
+    source_key: str | None,
 ) -> bool:
     """Published from this very result, and the files are still as written."""
     try:
@@ -400,7 +481,8 @@ def _unchanged(
         isinstance(stamp, dict)
         and stamp.get("digest") == digest
         and stamp.get("master") == _stat(output_nexus)
-        and sources_file.is_file()
+        # A catalog that was lost or begun afresh needs this entry again.
+        and source_key in _catalog_keys(sources_file, tuple(_stat(sources_file) or ()))
     )
 
 
@@ -483,11 +565,8 @@ def _load_unassigned_events(
     events_files: list[Path], trigger_files: list[Path]
 ) -> list[dict[str, Any]]:
     """The shared ``_unassigned`` spools, loaded the way each build loads them."""
-    events = load_normalized_events(events_files)
-    events.extend(
-        normalize_processed_trigger_message(document)
-        for document in load_json_records(trigger_files)
-    )
+    events = load_spooled_events(events_files)
+    events.extend(load_trigger_events(trigger_files, spooled=True))
     return events
 
 
@@ -525,13 +604,29 @@ def build_all(args: argparse.Namespace) -> int:
     )
     exports: dict[str, list[dict[str, Any]]] = {}
     resolution_shots: list[dict[str, Any]] = []
+    unreadable: set[str] = set()
     for campaign in active:
-        exports[campaign] = _campaign_export_records(curated_root, campaign)
+        try:
+            exports[campaign] = _campaign_export_records(curated_root, campaign)
+        except (OSError, ValueError, sqlite3.Error) as error:
+            # Its published file and catalog entry stay as they are until the
+            # export is whole again; meanwhile its new triggers wait in the
+            # unassigned bucket.
+            unreadable.add(campaign)
+            print(
+                f"Build failed for campaign {campaign}: its LabFrog export cannot "
+                f"be read ({error}); what was published stays",
+                file=sys.stderr,
+            )
+            continue
         resolution_shots.extend(stamp_campaign(exports[campaign], campaign))
 
-    schedule = (
-        load_campaign_schedule(args.campaign_schedule) if args.campaign_schedule else []
-    )
+    schedule: list[dict[str, Any]] = []
+    schedule_file = args.campaign_schedule
+    if schedule_file:
+        schedule, schedule_file = load_schedule(
+            schedule_file, sources_file.with_name(SCHEDULE_COPY)
+        )
     rulings = load_experiment_rulings([
         review_sidecar_path(sources_file),
         *(args.experiment_rulings or []),
@@ -545,8 +640,10 @@ def build_all(args: argparse.Namespace) -> int:
     )
     campaigns = [*active, *sorted(set(resolved) - set(active))]
 
-    failures = 0
+    failures = len(unreadable)
     for campaign in [*campaigns, UNASSIGNED_EXPERIMENT_ID]:
+        if campaign in unreadable:
+            continue
         inputs = spooled.get(campaign) or CampaignInputs(campaign)
         is_bucket = campaign == UNASSIGNED_EXPERIMENT_ID
         campaign_args = argparse.Namespace(**{
@@ -562,6 +659,8 @@ def build_all(args: argparse.Namespace) -> int:
             "source_key": campaign,
             "output_nexus": campaign_output_nexus(output_root, campaign),
             "sources_file": sources_file,
+            "campaign_schedule": schedule_file,
+            "spooled": True,
         })
         try:
             labfrog_shots = exports.get(campaign)
