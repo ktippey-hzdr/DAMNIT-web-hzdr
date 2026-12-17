@@ -77,7 +77,7 @@ files still `MISSING` the column.
    `uv run --no-sync poe check-shot-intake --restart-web`. When it passes,
    `SHOT_DETAILS_ZMQ_RUNNER = "service"` becomes LabFrog's default. If
    nothing arrives, check the shotcounter → shot authority link
-   (`tcp://149.220.59.31:2950`) first, not LabFrog. Then the broker
+   (`tcp://172.31.4.53:2950`) first, not LabFrog. Then the broker
    restart/replay pass (ledger `I5`) and a real watchdog event in DAMNIT's
    spool (`I6`), as in the hub's pilot runbook.
 6. **After the DAMNIT deploy, check the web UI** (DAMNIT PR #55 to #58; the
