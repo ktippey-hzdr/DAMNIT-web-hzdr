@@ -4,6 +4,18 @@ Notable changes to the HZDR fork of DAMNIT-web. Newest first. Upstream
 (European-XFEL/DAMNIT-web) changes are summarised only where they reach HZDR
 behaviour; the merge PR has the details.
 
+## 2026-12-17
+
+### `next-on-server.sh`: Shotsheet indexes, alerts, hidden shots
+- New step `shotsheets`: shot-aligner took a ditto mark for a value until this
+  day. The step finds the day indexes that hold one, writes them again with
+  `--apply`, and names the days whose NeXus files were built from them.
+- New step `alerts`: installs fwkt-webapps' unit alerts and says whether the
+  host can send mail.
+- The `labfrog` step lists shots that an interrupted edit hid from every page.
+- `deploy` keeps shot-aligner's `trigger` extra; a plain sync removed pyzmq and
+  with it the shot-day wake-up.
+
 ## 2026-12-02
 
 ### `sync-hzdr-event.ps1` skips a ZMQ-only shotcounter

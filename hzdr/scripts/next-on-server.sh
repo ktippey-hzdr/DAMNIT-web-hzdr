@@ -331,6 +331,7 @@ step_labfrog() {
     check_campaign_schedule
     check_review_rules
     check_aligner_index
+    check_hidden_shots
 }
 
 # The two Review matches rules (ruling R-2026-11-21) are settings a person
@@ -433,6 +434,24 @@ check_campaign_schedule() {
         else
             ok "DAMNIT campaign schedule $(basename "$schedule"), updated ${hours} h ago"
         fi
+    fi
+}
+
+# Shots that an interrupted edit hid from every page (LabFrog before December
+# 2026 archived the old version first). Lists only; showing one again is a
+# person's decision, because a record archived by hand looks the same.
+check_hidden_shots() {
+    local repo="$ROOT/labfrog" found count
+    [ -f "$repo/scripts/admin/find_hidden_shots.py" ] || { warn "LabFrog here cannot look for hidden shots yet (its !165): pull first"; return; }
+    if ! found="$(cd "$repo" && timeout 120 "$UV" run --no-sync python scripts/admin/find_hidden_shots.py 2>/dev/null)"; then
+        warn "LabFrog's hidden shots could not be listed (is the database up?)"
+        return
+    fi
+    count="$(tail -1 <<<"$found" | cut -d' ' -f1)"
+    if [ "$count" = 0 ]; then
+        ok "LabFrog: no shot is hidden by an interrupted edit"
+    else
+        warn "LabFrog: $count shot(s) are in the database but on no page. See them with: cd $repo && uv run --no-sync poe find-hidden-shots"
     fi
 }
 
