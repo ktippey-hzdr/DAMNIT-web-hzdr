@@ -17,12 +17,17 @@
 #   rebuild  rebuild the DAMNIT campaigns with the auto-trigger's own command,
 #            then check each campaign file for bridge v6's authority_shot_number
 #            and v7's labfrog_history
+#   shotsheets  shot-aligner day indexes that took a ditto mark for a value
+#            (before 2026-12-17): write them again, and name the days whose
+#            NeXus files were built from them
 #   labfrog  Beamtime Setup's settings: which are set (values are never printed)
+#   alerts   a failed unit leaves a record (fwkt-webapps/systemd/install-alerts.sh)
 #   report   check-shot-intake, server-report.sh, report-deployed.sh (snapshot)
 #
 # Run it as tippey (the owner of the checkouts), NOT with sudo; it calls sudo
-# only for `systemctl restart`. Without --apply it changes nothing. It never
-# prints a settings file. Exit status: number of steps that ended in FAIL.
+# only for `systemctl restart` and to install the alerts. Without --apply it
+# changes nothing. It never prints a settings file. Exit status: number of
+# steps that ended in FAIL.
 
 set -uo pipefail
 
@@ -30,12 +35,12 @@ ROOT="${FWKT_ROOT:-$HOME}"
 APPLY=0
 ALL_CAMPAIGNS=0
 STEPS=()
-ALL_STEPS=(pull deploy tidy rebuild labfrog report)
+ALL_STEPS=(pull deploy tidy rebuild shotsheets labfrog alerts report)
 UV="${UV:-$HOME/.local/bin/uv}"
 DAMNIT_URL="${DAMNIT_URL:-http://127.0.0.1:8000}"
 STAMP="$(date +%Y%m%d-%H%M)"
 
-usage() { sed -n '3,22p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '3,30p' "$0" | sed 's/^# \{0,1\}//'; }
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -92,7 +97,7 @@ UNITS=(
     "labfrog-explorer|labfrog-sqlite-tools-repo|sync --locked"
     "simulationlogger|simulation_logger|sync --locked"
     "scicatplugin|scicat_plugin|sync --locked"
-    "laser-shot-aligner|shot-aligner|sync --locked --no-default-groups"
+    "laser-shot-aligner|shot-aligner|sync --locked --no-default-groups --extra trigger"
     "planet-watchdog-shot-authority|planet-watchdog|sync --locked --group deploy"
     "planet-watchdog-master|planet-watchdog|sync --locked --group deploy"
     "damnit-api|DAMNIT-web-hzdr/api|sync --locked"
@@ -428,6 +433,91 @@ check_campaign_schedule() {
         else
             ok "DAMNIT campaign schedule $(basename "$schedule"), updated ${hours} h ago"
         fi
+    fi
+}
+
+# --- shotsheets -------------------------------------------------------------
+# Until 2026-12-17 shot-aligner read a ditto mark (") in a Shotsheet as the
+# value itself and carried it to every later shot. A day index written before
+# then may hold it, and the builder refuses such a shot. Writing the index
+# again reads the workbook anew; a person's decisions are kept (they live in
+# <date>.decisions.json). NeXus files are only named here: building a day again
+# takes long and replaces files people use.
+ditto_indexes() {
+    local dir
+    for dir in "${LASER_SHOT_STATE_DIR:-$ROOT/shot-aligner-state}" "$ROOT/shot-aligner/shot_aligner/index"; do
+        [ -d "$dir" ] && find "$dir" -maxdepth 3 -name '????_??_??.index.json' -print0
+    done | xargs -0 -r python3 -c '
+import json, sys
+MARKS = {chr(34), chr(39) * 2, "\u201c", "\u201d", "\u201e", "\u2033", "\u3003", ",,"}
+for path in sys.argv[1:]:
+    try:
+        with open(path, encoding="utf-8") as handle:
+            rows = (json.load(handle).get("shotsheet") or {}).get("rows") or []
+    except (OSError, ValueError) as error:
+        print("unreadable", path, error, file=sys.stderr)
+        continue
+    if any(isinstance(v, str) and v.strip() in MARKS
+           for row in rows for v in (row.get("values") or {}).values()):
+        print(path)
+'
+}
+
+step_shotsheets() {
+    header "shotsheets: day indexes that took a ditto mark for a value"
+    local repo="$ROOT/shot-aligner" path day days=() left
+    [ -d "$repo" ] || { warn "no shot-aligner checkout"; return; }
+    if [ ! -f "$repo/shot_aligner/scripts/shotalign/cellcheck.py" ]; then
+        warn "shot-aligner here is older than the fix (its !75): pull first"; return
+    fi
+    while IFS= read -r path; do
+        [ -n "$path" ] || continue
+        day="$(basename "$path" .index.json)"
+        case " ${days[*]:-} " in *" $day "*) ;; *) days+=("$day") ;; esac
+    done < <(ditto_indexes)
+    if [ ${#days[@]} -eq 0 ]; then ok "no day index holds a ditto mark"; return; fi
+    for day in "${days[@]}"; do
+        if [ "$APPLY" -eq 0 ]; then
+            would "write the day index of $day again (shot-aligner)"
+            continue
+        fi
+        act "align.py --site fwkt-webapps index $day"
+        (cd "$repo" && "$UV" run --no-sync --no-default-groups \
+            shot_aligner/scripts/align.py --site fwkt-webapps index "$day") \
+            || fail "$day: the index was not written"
+    done
+    if [ "$APPLY" -eq 1 ]; then
+        left="$(ditto_indexes)"
+        if [ -z "$left" ]; then ok "no day index holds a ditto mark any more"
+        else fail "still holding one: $(tr '\n' ' ' <<<"$left")"; fi
+    fi
+    local output="${LASER_SHOT_OUTPUT_ROOT:-$HOME/mnt/bigdata/HPLexp/Ions/nexus}"
+    for day in "${days[@]}"; do
+        if [ -n "$(find "$output" -maxdepth 1 -name "$day*" -print -quit 2>/dev/null)" ]; then
+            warn "$day has NeXus files built from the old index ($output): build them again in the aligner"
+        fi
+    done
+}
+
+# --- alerts -----------------------------------------------------------------
+step_alerts() {
+    header "alerts: a failed unit leaves a record"
+    local script="$ROOT/fwkt-webapps/systemd/install-alerts.sh"
+    [ -f "$script" ] || { warn "$script not found (pull first)"; return; }
+    if systemctl cat 'fwkt-alert@x.service' >/dev/null 2>&1; then
+        ok "installed"
+    elif [ "$APPLY" -eq 0 ]; then
+        would "sudo $script"
+        return
+    elif sudo bash "$script"; then
+        ok "installed; try it: sudo systemctl start fwkt-alert@alert-test.service"
+    else
+        fail "install-alerts.sh failed"; return
+    fi
+    if command -v mail >/dev/null 2>&1 || command -v sendmail >/dev/null 2>&1; then
+        ok "this host has a mail program; recipients go into /etc/fwkt-webapps/fwkt-alert.env"
+    else
+        warn "no mail program here: alerts show only in start-apps.sh --status"
     fi
 }
 
