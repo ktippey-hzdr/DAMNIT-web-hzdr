@@ -10,6 +10,12 @@ on:
     paths:
       - "frontend/**"
       - ".github/workflows/test-frontend.yml"
+  schedule:
+    # Mondays, so that a change in a dependency or the toolchain (as Node 26
+    # was) shows up within a week, not at the next merge. Off the hour, like
+    # secret-scan.yml: scheduled runs on :00 queue behind everyone else's.
+    - cron: "57 4 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
