@@ -14,6 +14,12 @@ on:
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/test-api.yml"
+  schedule:
+    # Mondays, so that a change in a dependency or the toolchain (as Node 26
+    # was) shows up within a week, not at the next merge. Off the hour, like
+    # secret-scan.yml: scheduled runs on :00 queue behind everyone else's.
+    - cron: "37 4 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
